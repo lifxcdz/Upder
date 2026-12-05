@@ -37,3 +37,18 @@ html,body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-
 input,textarea{-webkit-user-select:text;user-select:text}
 img,svg{-webkit-user-drag:none}
 .cpb{background:none;border:0;color:var(--m);cursor:pointer;padding:2px 6px;vertical-align:middle}.cpb:active{color:var(--a)}.cpb .i{width:16px;height:16px}
+body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.55;letter-spacing:-.011em;-webkit-font-smoothing:antialiased}
+h1{font-size:22px;font-weight:700;letter-spacing:-.02em;margin-bottom:4px;line-height:1.25}.sub{color:var(--m);font-size:14px;margin-bottom:18px}
+label{font-size:13px;font-weight:600;color:var(--m);margin-bottom:2px}small{font-size:12.5px}
+.btn{min-height:44px;font-size:14px;border-radius:12px;letter-spacing:0}
+input,select{min-height:44px;font-size:16px;border-radius:12px}
+.card{padding:18px;border-radius:16px}.grid .card>small:first-child{text-transform:uppercase;letter-spacing:.06em;font-size:11px;font-weight:600}
+main{padding:24px 24px 56px}.view{animation:vin .25s ease}@keyframes vin{from{opacity:0;transform:translateY(6px)}}
+#sb>a{font-weight:500;min-height:44px;display:flex;align-items:center}#sb>a.on{background:#3b82f61f;color:var(--t);box-shadow:inset 3px 0 0 var(--a)}#sb>a.logo{min-height:0}
+.fi{padding:11px 0}.tn{min-height:44px}
+.sp{width:18px;height:18px;border:2.5px solid var(--b);border-top-color:var(--a);border-radius:50%;animation:spin .7s linear infinite;display:inline-block;flex:none}@keyframes spin{to{transform:rotate(360deg)}}
+.btn.ld{pointer-events:none;opacity:.85}.btn.ld::before{content:"";width:15px;height:15px;border:2.5px solid currentColor;border-top-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
+.fi.up .tag{display:inline-flex;align-items:center;gap:6px}.fi.up .tag::before{content:"";width:11px;height:11px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
+#lb{position:fixed;top:0;left:0;height:3px;width:0;opacity:0;background:var(--a);box-shadow:0 0 8px var(--a);z-index:60;transition:width .35s,opacity .3s}
+#splash{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:70;transition:opacity .25s}#splash.off{opacity:0;pointer-events:none}
+.sk{background:linear-gradient(90deg,var(--p2) 25%,var(--b) 50%,var(--p2) 75%);background-size:200% 100%;animation:sh 1.2s infinite;border-radius:10px;height:18px;margin:10px 0}.sk:nth-child(2n){width:75%}@keyframes sh{to{background-position:-200% 0}}
