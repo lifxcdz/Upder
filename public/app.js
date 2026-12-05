@@ -60,8 +60,8 @@ function trR(){const d=st.dirs||{},ks=Object.keys(d).sort((a,b)=>a.replace(/\//g
  $('#tr').innerHTML=st.repo?`<button class="tn ${st.dest===''?'on':''}" data-p="">/ (root)</button>`+ks.map(k=>`<button class="tn ${st.dest===k?'on':''}" style="padding-left:${12+(k.split('/').length-1)*16}px" data-p="${esc(k)}"><svg class="i"><use href="#fd"/></svg>${esc(k.split('/').pop())}<small>${d[k]} files</small></button>`).join(''):'<p class="m">Pick a repository first.</p>';
  $('#tn2').textContent=st.tr?'Large repository: folder list is partial. You can type a path below.':'';
  $('#dest').innerHTML=st.repo?`Upload target: <b>${esc(st.repo)}</b> @ ${esc(st.branch)} / ${esc(st.dest||'(root)')}`:''}
-async function pick(n){const r=repos.find(x=>x.n===n);st.repo=n;st.branch=r.b;st.dest='';st.dirs=null;rlR();try{await branches();await tree()}catch(e){toast(e.message,1)}}
-async function rp(){rlR();if(st.repo&&!st.dirs){try{await branches();await tree()}catch(e){toast(e.message,1)}}else trR()}
+async function pick(n){const r=repos.find(x=>x.n===n);st.repo=n;st.branch=r.b;st.dest='';st.dirs=null;rlR();try{await branches();await tree();br2('')}catch(e){toast(e.message,1)}}
+async function rp(){rlR();if(st.repo&&!st.dirs){try{await branches();await tree();br2('')}catch(e){toast(e.message,1)}}else{trR();br2(st.bp||'')}}
 function ov(){const h=H(),ok=h.reduce((a,x)=>a+x.ok,0),fl=h.reduce((a,x)=>a+x.fail,0),sc=h.filter(x=>!x.fail&&x.ok).length,l=h[0];
  const c=(t,v,s='')=>`<div class="card"><small class="m">${t}</small><div class="big">${esc(v)}</div><small class="m">${esc(s)}</small></div>`;
  $('#ovS').innerHTML=c('GitHub',me.connected?'Connected':'Not connected',me.connected?'@'+me.login:'')+c('Repository',st.repo||'None selected',st.repo?st.branch+(st.dest?' / '+st.dest:''):'')+c('Files uploaded',ok)+c('Successful uploads',sc)+c('Failed uploads',fl);
@@ -81,13 +81,23 @@ const who=()=>$('#who').textContent=me.connected?'@'+me.login:'Not connected';
 async function init2(){me=await api('me');who();if(me.connected)await loadRepos()}
 $('#mb').onclick=()=>document.body.classList.toggle('open');$('#ov').onclick=()=>document.body.classList.remove('open');
 $('#rq').oninput=rlR;$('#rl').onclick=e=>{const b=e.target.closest('.tn');if(b)pick(b.dataset.n)};
-$('#br').onchange=e=>{st.branch=e.target.value;st.dest='';tree()};
+$('#br').onchange=e=>{st.branch=e.target.value;st.dest='';tree();br2('')};
 $('#tr').onclick=e=>{const b=e.target.closest('.tn');if(b){st.dest=b.dataset.p;trR()}};
 $('#ndb').onclick=()=>{const v=$('#nd').value.trim().replace(/^\/+|\/+$/g,'');if(v.split('/').some(x=>x==='..'))return toast('Invalid path',1);st.dest=v;$('#nd').value='';trR()};
 $('#hc').onclick=()=>{if(confirm('Clear all upload history?')){sv('ghum_h',[]);hs()}};
 $('#sSv').onclick=()=>{S.theme=$('#sTh').value;S.msg=$('#sMs').value.trim()||'Upload {file}';S.repo=$('#sRp').value;sv('ghum_s',S);document.documentElement.dataset.theme=S.theme;
  if(S.repo){const r=repos.find(x=>x.n===S.repo);if(r&&st.repo!==S.repo){st={repo:r.n,branch:r.b,dest:'',dirs:null}}}toast('Settings saved')};
 $('#sOut').onclick=out;
+async function br2(p=''){if(!st.repo)return;st.bp=p;const c=$('#fb');c.innerHTML='<p class="m">Loading…</p>';
+ try{const j=await api(`contents?repo=${st.repo}&branch=${encodeURIComponent(st.branch)}&path=${encodeURIComponent(p)}`),ps=p?p.split('/'):[];
+  $('#bc').innerHTML=`<button class="tag" data-p="">${esc(st.repo.split('/')[1])}</button>`+ps.map((x,i)=>`/ <button class="tag" data-p="${esc(ps.slice(0,i+1).join('/'))}">${esc(x)}</button>`).join('');
+  c.innerHTML=j.items.map(x=>x.type==='dir'?`<button class="tn" data-p="${esc(x.path)}"><svg class="i"><use href="#fd"/></svg>${esc(x.name)}</button>`:`<div class="fi"><div class="fn"><b>${esc(x.name)}</b><small>${fmt(x.size)}</small></div><a class="tag" target="_blank" rel="noopener" href="${esc(x.url)}">open</a></div>`).join('')||'<p class="m">Empty folder.</p>'}
+ catch(e){c.innerHTML=`<p class="m">${esc(e.message)}</p>`}}
+const bclick=e=>{const b=e.target.closest('[data-p]');if(b)br2(b.dataset.p)};$('#fb').onclick=bclick;$('#bc').onclick=bclick;
+$('#bu').onclick=()=>{if(!st.repo)return toast('Pick a repository first',1);st.dest=st.bp||'';trR();toast('Upload target: '+(st.dest||'root'))};
+$('#cr').onclick=async()=>{const name=$('#cn').value.trim();if(!name)return toast('Enter a repository name',1);
+ try{const r=await api('repo/create',{name,desc:$('#cd').value.trim(),priv:$('#cp').value==='1',readme:$('#cm').value==='1'});
+  $('#cn').value='';$('#cd').value='';repos.unshift(r);if($('#cm').value==='1')await new Promise(k=>setTimeout(k,1500));await pick(r.n);toast('Repository created')}catch(e){toast(e.message,1)}};
 addEventListener('hashchange',route);
 (async()=>{document.documentElement.dataset.theme=S.theme;if(new URLSearchParams(location.search).get('err'))toast('GitHub login failed',1);
  try{await init2()}catch(e){me={connected:false};toast(e.message,1)}route()})();
