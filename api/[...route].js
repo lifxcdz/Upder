@@ -9,7 +9,7 @@ const gh = (t, p, o = {}) => fetch('https://api.github.com' + p, { ...o, headers
 const okRepo = r => /^[\w.-]+\/[\w.-]+$/.test(r || '');
 
 module.exports = async (req, res) => {
-  const route = [].concat(req.query.route || []).join('/'), q = req.query, body = req.body || {}, ck = cookies(req);
+  const route = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/api\//, '').replace(/\/+$/, ''), q = req.query, body = req.body || {}, ck = cookies(req);
   const base = APP_URL || ((req.headers['x-forwarded-proto'] || 'https') + '://' + req.headers.host);
   const send = (c, o) => { res.statusCode = c; res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store'); res.end(JSON.stringify(o)); };
   const go = u => { res.statusCode = 302; res.setHeader('Location', u); res.end(); };
