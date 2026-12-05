@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GitHub Upload Manager</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"></head><body>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>GitHub Upload Manager</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"></head><body>
 <svg width="0" height="0" style="position:absolute"><symbol id="gh" viewBox="0 0 24 24"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 0-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2 0-.4-.5-1.6.2-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.7 1.6.2 2.8.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3"/></symbol></svg>
 <nav class="nav"><a class="logo" href="/"><svg class="i"><use href="#gh"/></svg>GitHub Upload Manager</a><div class="row l"><a class="m" href="#features">Features</a><a class="btn pri" href="/app.html#overview">Get Started</a></div></nav>
 <header class="hero"><svg class="i bigi"><use href="#gh"/></svg><h1>Manage Your <span>GitHub Files</span></h1><p>Upload, organize, and manage your GitHub repository files with ease.</p>
@@ -11,4 +11,9 @@
 <div class="card"><b>Conflict Handling</b><p class="m">Replace, Skip or Cancel when a file already exists.</p></div>
 <div class="card"><b>Upload History</b><p class="m">Every upload with status and a link to its commit.</p></div>
 <div class="card"><b>Secure Connection</b><p class="m">OAuth or token, stored encrypted on the server only.</p></div></div></div>
-</body></html>
+<script>const nox=e=>{if(!(e.target.closest&&e.target.closest('input,textarea')))e.preventDefault()};
+['contextmenu','copy','cut','dragstart','selectstart'].forEach(k=>document.addEventListener(k,nox));
+['gesturestart','gesturechange','dblclick'].forEach(k=>document.addEventListener(k,e=>e.preventDefault()));
+addEventListener('wheel',e=>{if(e.ctrlKey)e.preventDefault()},{passive:false});
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&'+-=0cxaus'.includes(e.key.toLowerCase())&&!(e.target.closest&&e.target.closest('input')))e.preventDefault()});
+</script></body></html>
