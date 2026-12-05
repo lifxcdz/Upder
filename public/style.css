@@ -62,3 +62,4 @@ input,select,textarea{text-transform:none}
 .rate{text-align:center;padding:26px 0 6px}.rv b{display:block;font-size:36px;letter-spacing:-.02em}.rv small{display:block;color:var(--m);margin-top:2px}
 .stars{display:flex;gap:2px;justify-content:center;margin:6px 0}.stars button,.stars span{background:none;border:0;color:var(--b);line-height:1;padding:0}.stars span{font-size:22px}.stars button{font-size:34px;cursor:pointer;min-width:46px;min-height:46px}.stars .on{color:#f5b301}
 #rp{margin-top:22px}#rp p{font-weight:600;margin-bottom:4px}#rm{color:var(--m);font-size:13px;min-height:20px}
+.btn.dng{background:#ef44441f;border-color:var(--er);color:var(--er)}#dzt b{text-transform:none}
