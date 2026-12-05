@@ -68,7 +68,7 @@ async function pick(n){const r=repos.find(x=>x.n===n);st.repo=n;st.branch=r.b;st
 async function rp(){rlR();if(st.repo&&!st.dirs){try{await branches();await tree();br2('')}catch(e){toast(e.message,1)}}else{trR();br2(st.bp||'')}}
 function ov(){const h=H(),ok=h.reduce((a,x)=>a+x.ok,0),fl=h.reduce((a,x)=>a+x.fail,0),sc=h.filter(x=>!x.fail&&x.ok).length,l=h[0];
  const c=(t,v,s='')=>`<div class="card"><small class="m">${t}</small><div class="big">${esc(v)}</div><small class="m">${esc(s)}</small></div>`;
- $('#ovS').innerHTML=c('GitHub',me.connected?'Connected':'Not connected',me.connected?'@'+me.login:'')+c('Repository',st.repo||'None selected',st.repo?st.branch+(st.dest?' / '+st.dest:''):'')+c('Files uploaded',ok)+c('Successful uploads',sc)+c('Failed uploads',fl);
+ $('#ovS').innerHTML=c('GitHub',me.connected?'connected':'not connected',me.connected?'@'+me.login:'')+c('Repository',st.repo||'none selected',st.repo?st.branch+(st.dest?' / '+st.dest:''):'')+c('Files uploaded',ok)+c('Successful uploads',sc)+c('Failed uploads',fl);
  $('#ovL').innerHTML=l?`<b>${esc(l.repo)}</b> · ${l.ok} ok, ${l.fail} failed<br><small class="m">${new Date(l.t).toLocaleString()}</small>`:'<span class="m">No uploads yet.</span>'}
 function hs(){const h=H();$('#hsB').innerHTML=h.length?h.map(x=>{const lu=(x.files.find(f=>f.u)||{}).u,s=!x.fail?'Success':x.ok?'Partial':'Failed';
  return `<div class="card"><div class="row"><span><b>${esc(x.repo)}</b>${cpy(x.repo)}</span><span class="tag ${x.fail?'fail':'ok'}">${s}</span></div><small class="m">${esc(x.branch)} · ${new Date(x.t).toLocaleString()} · ${x.ok+x.fail+x.skip} files (${x.ok} ok, ${x.fail} failed, ${x.skip} skipped)</small>${lu?`<p style="margin-top:10px"><a class="btn" target="_blank" rel="noopener" href="${esc(lu)}">View commit on GitHub</a>${cpy(lu)}</p>`:''}<details><summary>Files</summary>${x.files.map(f=>`<div class="fi ${f.s}"><div class="fn"><b>${esc(f.n)}</b>${f.e?`<small class="er">${esc(f.e)}</small>`:''}</div>${f.u?`<a class="tag" target="_blank" rel="noopener" href="${esc(f.u)}">commit</a>`:`<span class="tag">${f.s}</span>`}</div>`).join('')}</details></div>`}).join(''):'<p class="m">No upload history yet.</p>'}
@@ -76,12 +76,12 @@ function cn(){$('#cnB').innerHTML=me.connected?`<p>Connected as <b>@${esc(me.log
  :`${me.oauth?'<a class="btn pri" href="/api/auth/login"><svg class="i"><use href="#gh"/></svg>Connect with GitHub (OAuth)</a><p class="m" style="margin:14px 0 6px">or use a Personal Access Token (scope: repo)</p>':'<p class="m">Use a Personal Access Token (scope: repo).</p>'}<input id="pat" type="password" autocomplete="off" placeholder="ghp_… / github_pat_…"><button class="btn ${me.oauth?'':'pri'}" id="pb">Connect with Token</button>`;
  const d=$('#dc');if(d)d.onclick=out;const p=$('#pb');if(p)p.onclick=()=>withBtn(p,async()=>{const t=$('#pat').value;try{await api('auth/pat',{token:t});$('#pat').value='';await init2();location.hash='#overview'}catch(e){toast(e.message,1)}})}
 async function out(){try{await api('auth/logout',{})}catch{}me={connected:false,oauth:me.oauth};repos=[];st={repo:'',branch:'',dest:'',dirs:null};S.repo='';sv('ghum_s',S);who();location.hash='#connect';route()}
-function se(){$('#sTh').value=S.theme;$('#sMs').value=S.msg;$('#sRp').innerHTML='<option value="">None</option>'+repos.map(r=>`<option ${r.n===S.repo?'selected':''}>${esc(r.n)}</option>`).join('');$('#sCn').textContent=me.connected?'Connected as @'+me.login:'Not connected';$('#sOut').hidden=!me.connected}
+function se(){$('#sTh').value=S.theme;$('#sMs').value=S.msg;$('#sRp').innerHTML='<option value="">none</option>'+repos.map(r=>`<option ${r.n===S.repo?'selected':''}>${esc(r.n)}</option>`).join('');$('#sCn').textContent=me.connected?'Connected as @'+me.login:'Not connected';$('#sOut').hidden=!me.connected}
 function up(v){if(!U[v])U[v]=new Up($('#u-'+v),v);else{U[v].tgt()}}
 const V={overview:ov,repos:rp,history:hs,settings:se,connect:cn,files:()=>up('files'),folder:()=>up('folder')};
 function route(){let v=location.hash.slice(1);if(!V[v])v='overview';if(!me.connected&&v!=='settings')v='connect';
  $$('.view').forEach(e=>e.hidden=e.id!=='v-'+v);$$('#sb>a').forEach(a=>a.classList.toggle('on',a.hash==='#'+v));document.body.classList.remove('open');V[v]();scrollTo(0,0)}
-const who=()=>$('#who').textContent=me.connected?'@'+me.login:'Not connected';
+const who=()=>$('#who').textContent=me.connected?'@'+me.login:'not connected';
 async function init2(){me=await api('me');who();if(me.connected)await loadRepos()}
 $('#mb').onclick=()=>document.body.classList.toggle('open');$('#ov').onclick=()=>document.body.classList.remove('open');
 $('#rq').oninput=rlR;$('#rl').onclick=e=>{const b=e.target.closest('.tn');if(b)pick(b.dataset.n)};
