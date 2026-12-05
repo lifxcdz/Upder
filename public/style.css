@@ -52,3 +52,13 @@ main{padding:24px 24px 56px}.view{animation:vin .25s ease}@keyframes vin{from{op
 #lb{position:fixed;top:0;left:0;height:3px;width:0;opacity:0;background:var(--a);box-shadow:0 0 8px var(--a);z-index:60;transition:width .35s,opacity .3s}
 #splash{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:70;transition:opacity .25s}#splash.off{opacity:0;pointer-events:none}
 .sk{background:linear-gradient(90deg,var(--p2) 25%,var(--b) 50%,var(--p2) 75%);background-size:200% 100%;animation:sh 1.2s infinite;border-radius:10px;height:18px;margin:10px 0}.sk:nth-child(2n){width:75%}@keyframes sh{to{background-position:-200% 0}}
+body{text-transform:lowercase}
+input,select,textarea{text-transform:none}
+.tgt b,#dest b,.fn b,.tn,.big,#who,#bc .tag,#cnB b,#hsB .row b,.cm{text-transform:none}
+.tn small{text-transform:lowercase}
+.home .card{background:none;border:0;padding:6px 0;margin:0}
+.home .btn:not(.pri){border-color:transparent;background:var(--p2)}
+.home .grid{gap:22px}.home .stat b{font-size:26px}.home .card b{font-weight:600}
+.rate{text-align:center;padding:26px 0 6px}.rv b{display:block;font-size:36px;letter-spacing:-.02em}.rv small{display:block;color:var(--m);margin-top:2px}
+.stars{display:flex;gap:2px;justify-content:center;margin:6px 0}.stars button,.stars span{background:none;border:0;color:var(--b);line-height:1;padding:0}.stars span{font-size:22px}.stars button{font-size:34px;cursor:pointer;min-width:46px;min-height:46px}.stars .on{color:#f5b301}
+#rp{margin-top:22px}#rp p{font-weight:600;margin-bottom:4px}#rm{color:var(--m);font-size:13px;min-height:20px}
