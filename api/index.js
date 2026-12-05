@@ -23,13 +23,13 @@ module.exports = async (req, res) => {
     if (route === 'auth/login') {
       if (!CID || !CS) return send(400, { error: 'OAuth not configured' });
       const st = crypto.randomBytes(16).toString('hex'); setCookie(res, 'st', st, 600);
-      return go(`https://github.com/login/oauth/authorize?client_id=${CID}&scope=repo&state=${st}&redirect_uri=${encodeURIComponent(base + '/api/auth/callback')}`);
+      return go(`https://github.com/login/oauth/authorize?client_id=${CID}&scope=repo%20delete_repo&state=${st}&redirect_uri=${encodeURIComponent(base + '/api/auth/callback')}`);
     }
     if (route === 'auth/callback') {
-      if (!q.code || q.state !== ck.st) return go('/app.html?err=1#connect');
+      if (!q.code || q.state !== ck.st) return go('/connect?err=1');
       const r = await fetch('https://github.com/login/oauth/access_token', { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ client_id: CID, client_secret: CS, code: q.code }) });
-      const j = await r.json(); if (!j.access_token) return go('/app.html?err=1#connect');
-      return start(j.access_token, ok => go(ok ? '/app.html#overview' : '/app.html?err=1#connect'));
+      const j = await r.json(); if (!j.access_token) return go('/connect?err=1');
+      return start(j.access_token, ok => go(ok ? '/overview' : '/connect?err=1'));
     }
     if (route === 'auth/pat') {
       const t = String(body.token || '').trim(); if (!t) return send(400, { error: 'Token required' });
@@ -86,6 +86,12 @@ module.exports = async (req, res) => {
       const p = await gh(t, u, { method: 'PUT', body: JSON.stringify({ message: message || 'Upload ' + path, content, branch, sha }) }), j = await p.json();
       if (p.ok) await rd('SADD', 'ghum:used', s.login);
       return p.ok ? send(200, { ok: true, url: j.commit.html_url }) : send(p.status, { error: j.message });
+    }
+    if (route === 'repo/delete') {
+      const rp = String(body.repo || ''); if (!okRepo(rp) || body.confirm !== rp) return send(400, { error: 'Confirmation does not match' });
+      const r = await gh(t, '/repos/' + rp, { method: 'DELETE' });
+      if (r.status === 204) return send(200, { ok: true });
+      const j = await r.json().catch(() => ({})); return send(r.status, { error: (j.message || 'Delete failed') + (r.status === 403 || r.status === 404 ? ' (token needs delete_repo permission and admin access)' : '') });
     }
     if (route === 'repo/create') {
       const n = String(body.name || '').trim(); if (!/^[\w.-]{1,100}$/.test(n)) return send(400, { error: 'Invalid repository name' });
