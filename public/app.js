@@ -32,7 +32,7 @@ class Up{
   f('.list').onclick=e=>{const b=e.target.closest('.x');if(b&&!this.busy){this.q.splice(+b.dataset.i,1);this.draw()}};
   this.tgt();this.draw()}
  f(s){return this.el.querySelector(s)}
- tgt(){this.f('.tgt').innerHTML=st.repo?`Target: <b>${esc(st.repo)}</b>${cpy(st.repo)} @ ${esc(st.branch)} / ${esc(st.dest||'(root)')} · <a href="#repos">change</a>`:'<a href="#repos">Select a repository first</a>'}
+ tgt(){this.f('.tgt').innerHTML=st.repo?`Target: <b>${esc(st.repo)}</b>${cpy(st.repo)} @ ${esc(st.branch)} / ${esc(st.dest||'(root)')} · <a href="/repos">change</a>`:'<a href="/repos">Select a repository first</a>'}
  add(l){for(const[f,p]of l){if(this.q.some(x=>x.p===p)||f.name==='.DS_Store')continue;const big=f.size>MAX;this.q.push({f,p,s:big?'fail':'wait',e:big?'Larger than 3 MB':''})}this.draw()}
  draw(){const L={wait:'Ready',up:'Uploading',ok:'Done',fail:'Failed',skip:'Skipped'};
   this.f('.list').innerHTML=this.q.map((x,i)=>`<div class="fi ${x.s}"><div class="fn"><b>${esc(x.p)}</b><small>${fmt(x.f.size)} · ${x.p.includes('.')?esc(x.p.split('.').pop().toUpperCase()):'FILE'}</small>${x.e?`<small class="er">${esc(x.e)}</small>`:''}</div><span class="tag">${L[x.s]}</span><button class="x" data-i="${i}" aria-label="Remove">×</button></div>`).join('')||'<p class="m">No files selected.</p>';
@@ -64,23 +64,23 @@ function trR(){const d=st.dirs||{},ks=Object.keys(d).sort((a,b)=>a.replace(/\//g
  $('#tr').innerHTML=st.repo?`<button class="tn ${st.dest===''?'on':''}" data-p="">/ (root)</button>`+ks.map(k=>`<button class="tn ${st.dest===k?'on':''}" style="padding-left:${12+(k.split('/').length-1)*16}px" data-p="${esc(k)}"><svg class="i"><use href="#fd"/></svg>${esc(k.split('/').pop())}<small>${d[k]} files</small></button>`).join(''):'<p class="m">Pick a repository first.</p>';
  $('#tn2').textContent=st.tr?'Large repository: folder list is partial. You can type a path below.':'';
  $('#dest').innerHTML=st.repo?`Upload target: <b>${esc(st.repo)}</b>${cpy(st.repo)} @ ${esc(st.branch)} / ${esc(st.dest||'(root)')}`:''}
-async function pick(n){const r=repos.find(x=>x.n===n);st.repo=n;st.branch=r.b;st.dest='';st.dirs=null;rlR();try{await branches();await tree();br2('')}catch(e){toast(e.message,1)}}
-async function rp(){rlR();if(st.repo&&!st.dirs){try{await branches();await tree();br2('')}catch(e){toast(e.message,1)}}else{trR();br2(st.bp||'')}}
+async function pick(n){const r=repos.find(x=>x.n===n);st.repo=n;st.branch=r.b;st.dest='';st.dirs=null;rlR();dzR();try{await branches();await tree();br2('')}catch(e){toast(e.message,1)}}
+async function rp(){rlR();dzR();if(st.repo&&!st.dirs){try{await branches();await tree();br2('')}catch(e){toast(e.message,1)}}else{trR();br2(st.bp||'')}}
 function ov(){const h=H(),ok=h.reduce((a,x)=>a+x.ok,0),fl=h.reduce((a,x)=>a+x.fail,0),sc=h.filter(x=>!x.fail&&x.ok).length,l=h[0];
  const c=(t,v,s='')=>`<div class="card"><small class="m">${t}</small><div class="big">${esc(v)}</div><small class="m">${esc(s)}</small></div>`;
  $('#ovS').innerHTML=c('GitHub',me.connected?'connected':'not connected',me.connected?'@'+me.login:'')+c('Repository',st.repo||'none selected',st.repo?st.branch+(st.dest?' / '+st.dest:''):'')+c('Files uploaded',ok)+c('Successful uploads',sc)+c('Failed uploads',fl);
  $('#ovL').innerHTML=l?`<b>${esc(l.repo)}</b> · ${l.ok} ok, ${l.fail} failed<br><small class="m">${new Date(l.t).toLocaleString()}</small>`:'<span class="m">No uploads yet.</span>'}
 function hs(){const h=H();$('#hsB').innerHTML=h.length?h.map(x=>{const lu=(x.files.find(f=>f.u)||{}).u,s=!x.fail?'Success':x.ok?'Partial':'Failed';
  return `<div class="card"><div class="row"><span><b>${esc(x.repo)}</b>${cpy(x.repo)}</span><span class="tag ${x.fail?'fail':'ok'}">${s}</span></div><small class="m">${esc(x.branch)} · ${new Date(x.t).toLocaleString()} · ${x.ok+x.fail+x.skip} files (${x.ok} ok, ${x.fail} failed, ${x.skip} skipped)</small>${lu?`<p style="margin-top:10px"><a class="btn" target="_blank" rel="noopener" href="${esc(lu)}">View commit on GitHub</a>${cpy(lu)}</p>`:''}<details><summary>Files</summary>${x.files.map(f=>`<div class="fi ${f.s}"><div class="fn"><b>${esc(f.n)}</b>${f.e?`<small class="er">${esc(f.e)}</small>`:''}</div>${f.u?`<a class="tag" target="_blank" rel="noopener" href="${esc(f.u)}">commit</a>`:`<span class="tag">${f.s}</span>`}</div>`).join('')}</details></div>`}).join(''):'<p class="m">No upload history yet.</p>'}
-function cn(){$('#cnB').innerHTML=me.connected?`<p>Connected as <b>@${esc(me.login)}</b></p><div class="row l" style="margin-top:12px"><a class="btn pri" href="#overview">Go to Dashboard</a><button class="btn" id="dc">Disconnect</button></div>`
+function cn(){$('#cnB').innerHTML=me.connected?`<p>Connected as <b>@${esc(me.login)}</b></p><div class="row l" style="margin-top:12px"><a class="btn pri" href="/overview">Go to Dashboard</a><button class="btn" id="dc">Disconnect</button></div>`
  :`${me.oauth?'<a class="btn pri" href="/api/auth/login"><svg class="i"><use href="#gh"/></svg>Connect with GitHub (OAuth)</a><p class="m" style="margin:14px 0 6px">or use a Personal Access Token (scope: repo)</p>':'<p class="m">Use a Personal Access Token (scope: repo).</p>'}<input id="pat" type="password" autocomplete="off" placeholder="ghp_… / github_pat_…"><button class="btn ${me.oauth?'':'pri'}" id="pb">Connect with Token</button>`;
- const d=$('#dc');if(d)d.onclick=out;const p=$('#pb');if(p)p.onclick=()=>withBtn(p,async()=>{const t=$('#pat').value;try{await api('auth/pat',{token:t});$('#pat').value='';await init2();location.hash='#overview'}catch(e){toast(e.message,1)}})}
-async function out(){try{await api('auth/logout',{})}catch{}me={connected:false,oauth:me.oauth};repos=[];st={repo:'',branch:'',dest:'',dirs:null};S.repo='';sv('ghum_s',S);who();location.hash='#connect';route()}
+ const d=$('#dc');if(d)d.onclick=out;const p=$('#pb');if(p)p.onclick=()=>withBtn(p,async()=>{const t=$('#pat').value;try{await api('auth/pat',{token:t});$('#pat').value='';await init2();go('overview')}catch(e){toast(e.message,1)}})}
+async function out(){try{await api('auth/logout',{})}catch{}me={connected:false,oauth:me.oauth};repos=[];st={repo:'',branch:'',dest:'',dirs:null};S.repo='';sv('ghum_s',S);who();go('connect')}
 function se(){$('#sTh').value=S.theme;$('#sMs').value=S.msg;$('#sRp').innerHTML='<option value="">none</option>'+repos.map(r=>`<option ${r.n===S.repo?'selected':''}>${esc(r.n)}</option>`).join('');$('#sCn').textContent=me.connected?'Connected as @'+me.login:'Not connected';$('#sOut').hidden=!me.connected}
 function up(v){if(!U[v])U[v]=new Up($('#u-'+v),v);else{U[v].tgt()}}
 const V={overview:ov,repos:rp,history:hs,settings:se,connect:cn,files:()=>up('files'),folder:()=>up('folder')};
-function route(){let v=location.hash.slice(1);if(!V[v])v='overview';if(!me.connected&&v!=='settings')v='connect';
- $$('.view').forEach(e=>e.hidden=e.id!=='v-'+v);$$('#sb>a').forEach(a=>a.classList.toggle('on',a.hash==='#'+v));document.body.classList.remove('open');V[v]();scrollTo(0,0)}
+function route(){let v=location.pathname.slice(1).replace(/\/$/,'');if(!V[v])v=location.hash.slice(1);if(!V[v])v='overview';if(!me.connected&&v!=='settings')v='connect';if(location.pathname!=='/'+v)history.replaceState(null,'','/'+v);
+ $$('.view').forEach(e=>e.hidden=e.id!=='v-'+v);$$('#sb>a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='/'+v));document.body.classList.remove('open');V[v]();scrollTo(0,0)}
 const who=()=>$('#who').textContent=me.connected?'@'+me.login:'not connected';
 async function init2(){me=await api('me');who();if(me.connected)await loadRepos()}
 $('#mb').onclick=()=>document.body.classList.toggle('open');$('#ov').onclick=()=>document.body.classList.remove('open');
@@ -108,6 +108,12 @@ const nox=e=>{if(!(e.target.closest&&e.target.closest('input,textarea')))e.preve
 ['gesturestart','gesturechange','dblclick'].forEach(k=>document.addEventListener(k,e=>e.preventDefault()));
 addEventListener('wheel',e=>{if(e.ctrlKey)e.preventDefault()},{passive:false});
 addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&'+-=0cxaus'.includes(e.key.toLowerCase())&&!(e.target.closest&&e.target.closest('input')))e.preventDefault()});
-addEventListener('hashchange',route);
+function dzR(){$('#dzt').innerHTML=st.repo?`this permanently deletes <b>${esc(st.repo)}</b> from github and cannot be undone. type its full name to confirm.`:'pick a repository first.';$('#dn').value='';$('#dd').disabled=true}
+$('#dn').oninput=()=>{$('#dd').disabled=!st.repo||$('#dn').value.trim()!==st.repo};
+$('#dd').onclick=()=>{const n=st.repo;if(!n||$('#dn').value.trim()!==n)return;withBtn($('#dd'),async()=>{try{await api('repo/delete',{repo:n,confirm:n});repos=repos.filter(r=>r.n!==n);if(S.repo===n){S.repo='';sv('ghum_s',S)}st={repo:'',branch:'',dest:'',dirs:null,bp:''};rlR();trR();$('#br').innerHTML='';$('#bc').innerHTML='';$('#fb').innerHTML='<p class="m">pick a repository first.</p>';dzR();toast('repository deleted')}catch(e){toast(e.message,1)}})};
+const go=v=>{history.pushState(null,'','/'+v);route()};
+document.addEventListener('click',e=>{const a=e.target.closest('a[href^="/"]');if(!a)return;const v=a.getAttribute('href').slice(1);if(V[v]){e.preventDefault();go(v)}});
+addEventListener('popstate',route);addEventListener('hashchange',route);
+
 (async()=>{document.documentElement.dataset.theme=S.theme;if(new URLSearchParams(location.search).get('err'))toast('GitHub login failed',1);
  try{await init2()}catch(e){me={connected:false};toast(e.message,1)}route();$('#splash').classList.add('off')})();
