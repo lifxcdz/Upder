@@ -7,6 +7,8 @@ const cookies = req => Object.fromEntries((req.headers.cookie || '').split(';').
 const setCookie = (res, n, v, age) => res.setHeader('Set-Cookie', [].concat(res.getHeader('Set-Cookie') || [], `${n}=${v}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`));
 const gh = (t, p, o = {}) => fetch('https://api.github.com' + p, { ...o, headers: { Authorization: 'Bearer ' + t, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'github-upload-manager', ...(o.headers || {}) } });
 const okRepo = r => /^[\w.-]+\/[\w.-]+$/.test(r || '');
+const RU = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL, RT = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+const rd = async (...c) => { if (!RU) return null; try { const r = await fetch(RU, { method: 'POST', headers: { Authorization: 'Bearer ' + RT }, body: JSON.stringify(c) }); return (await r.json()).result; } catch { return null; } };
 
 module.exports = async (req, res) => {
   const route = [].concat(req.query.route || new URL(req.url, 'http://x').pathname.replace(/^\/api\//, '')).join('/').replace(/\/+$/, ''), q = req.query, body = req.body || {}, ck = cookies(req);
@@ -34,10 +36,24 @@ module.exports = async (req, res) => {
       return start(t, ok => ok ? send(200, { ok: true }) : send(401, { error: 'Invalid token' }));
     }
     if (route === 'auth/logout') { setCookie(res, 'sid', '', 0); return send(200, { ok: true }); }
+    if (route === 'rating') {
+      const v = await rd('HVALS', 'ghum:ratings'); if (!Array.isArray(v)) return send(200, { on: !!RU, avg: 0, count: 0 });
+      const n = v.map(Number); return send(200, { on: true, avg: n.length ? n.reduce((a, b) => a + b, 0) / n.length : 0, count: n.length });
+    }
     const s = ck.sid && dec(ck.sid);
-    if (route === 'me') return send(200, { connected: !!s, login: s && s.login, avatar: s && s.avatar, oauth: !!(CID && CS) });
+    if (route === 'me') {
+      let used = false, mine = 0;
+      if (s && RU) { used = (await rd('SISMEMBER', 'ghum:used', s.login)) === 1; mine = +(await rd('HGET', 'ghum:ratings', s.login)) || 0; }
+      return send(200, { connected: !!s, login: s && s.login, avatar: s && s.avatar, oauth: !!(CID && CS), rate: !!RU, used, mine });
+    }
     if (!s) return send(401, { error: 'Not connected' });
     const t = s.t;
+    if (route === 'rate') {
+      const n = Math.round(+body.stars); if (!(n >= 1 && n <= 5)) return send(400, { error: 'invalid rating' });
+      if (!RU) return send(400, { error: 'rating not configured' });
+      if ((await rd('SISMEMBER', 'ghum:used', s.login)) !== 1) return send(403, { error: 'use the app first' });
+      await rd('HSET', 'ghum:ratings', s.login, n); return send(200, { ok: true });
+    }
     if (route === 'repos') {
       const all = [];
       for (let p = 1; p <= 5; p++) {
@@ -68,6 +84,7 @@ module.exports = async (req, res) => {
       if (g.ok) { const j = await g.json(); if (Array.isArray(j)) return send(400, { error: 'Path is a folder' }); if (!replace) return send(200, { exists: true }); sha = j.sha; }
       else if (g.status !== 404) return send(g.status, { error: (await g.json()).message });
       const p = await gh(t, u, { method: 'PUT', body: JSON.stringify({ message: message || 'Upload ' + path, content, branch, sha }) }), j = await p.json();
+      if (p.ok) await rd('SADD', 'ghum:used', s.login);
       return p.ok ? send(200, { ok: true, url: j.commit.html_url }) : send(p.status, { error: j.message });
     }
     if (route === 'repo/create') {
