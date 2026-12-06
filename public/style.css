@@ -76,3 +76,11 @@ textarea{width:100%;min-height:300px;padding:12px;border-radius:8px;border:1px s
 .acts{display:flex;gap:8px;width:100%;padding-bottom:2px}#fb .fi{flex-wrap:wrap}
 .av{width:44px;height:44px;border-radius:50%;border:1px solid var(--b);flex:none}details summary{cursor:pointer;padding:8px 0}
 .dev{display:inline-flex;align-items:center;gap:10px;margin-bottom:18px;padding:8px 16px 8px 10px;border:1px solid var(--b);border-radius:99px;color:var(--t);text-align:left}.dev .av{width:34px;height:34px}.dev span{display:block;line-height:1.3}.dev small{display:block;color:var(--m)}#dev b{text-transform:none}
+body.home{overflow-x:hidden}
+.hero{position:relative}.hero>*:not(.wave){position:relative;z-index:1}
+.wave{position:absolute;left:50%;top:70px;width:100vw;height:280px;transform:translateX(-50%);z-index:0;pointer-events:none}
+.wave path{fill:none;stroke-linecap:round;vector-effect:non-scaling-stroke;stroke-dasharray:1000;stroke-dashoffset:1000;animation:wdraw 2.6s ease forwards}
+.wave .w1{stroke:url(#wg);stroke-width:3.5;opacity:.7}
+.wave .w2{stroke:url(#wg);stroke-width:2;opacity:.35;animation:wdraw 3.2s .3s ease forwards,wdrift 9s 3.5s ease-in-out infinite alternate}
+@keyframes wdraw{to{stroke-dashoffset:0}}@keyframes wdrift{to{transform:translate(18px,10px)}}
+@media(prefers-reduced-motion:reduce){.wave path{animation:none;stroke-dashoffset:0}}
