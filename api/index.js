@@ -8,6 +8,9 @@ const setCookie = (res, n, v, age) => res.setHeader('Set-Cookie', [].concat(res.
 const gh = (t, p, o = {}) => fetch('https://api.github.com' + p, { ...o, headers: { Authorization: 'Bearer ' + t, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'github-upload-manager', ...(o.headers || {}) } });
 const okRepo = r => /^[\w.-]+\/[\w.-]+$/.test(r || '');
 const RU = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL, RT = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+let devC = { t: 0, v: null };
+const safe = p => typeof p === 'string' && p && !p.split('/').some(x => !x || x === '..');
+const ep = p => p.split('/').map(encodeURIComponent).join('/');
 const rd = async (...c) => { if (!RU) return null; try { const r = await fetch(RU, { method: 'POST', headers: { Authorization: 'Bearer ' + RT }, body: JSON.stringify(c) }); return (await r.json()).result; } catch { return null; } };
 
 module.exports = async (req, res) => {
@@ -36,6 +39,15 @@ module.exports = async (req, res) => {
       return start(t, ok => ok ? send(200, { ok: true }) : send(401, { error: 'Invalid token' }));
     }
     if (route === 'auth/logout') { setCookie(res, 'sid', '', 0); return send(200, { ok: true }); }
+    if (route === 'dev') {
+      const u = process.env.DEV_GITHUB_LOGIN; if (!u || !/^[\w-]+$/.test(u)) return send(200, { on: false });
+      if (Date.now() - devC.t > 3600000) {
+        devC = { t: Date.now(), v: null };
+        try { const r = await fetch('https://api.github.com/users/' + u, { headers: { 'User-Agent': 'github-upload-manager', Accept: 'application/vnd.github+json' } }); const j = await r.json(); if (r.ok && j.type === 'User') devC.v = { on: true, login: j.login, name: j.name || j.login, avatar: j.avatar_url, url: j.html_url }; } catch {}
+        if (!devC.v) devC.t = Date.now() - 3300000;
+      }
+      return send(200, devC.v || { on: false });
+    }
     if (route === 'rating') {
       const v = await rd('HVALS', 'ghum:ratings'); if (!Array.isArray(v)) return send(200, { on: !!RU, avg: 0, count: 0 });
       const n = v.map(Number); return send(200, { on: true, avg: n.length ? n.reduce((a, b) => a + b, 0) / n.length : 0, count: n.length });
@@ -86,6 +98,22 @@ module.exports = async (req, res) => {
       const p = await gh(t, u, { method: 'PUT', body: JSON.stringify({ message: message || 'Upload ' + path, content, branch, sha }) }), j = await p.json();
       if (p.ok) await rd('SADD', 'ghum:used', s.login);
       return p.ok ? send(200, { ok: true, url: j.commit.html_url }) : send(p.status, { error: j.message });
+    }
+    if (route === 'file/get') {
+      if (!okRepo(q.repo) || !safe(q.path)) return send(400, { error: 'Invalid request' });
+      const r = await gh(t, `/repos/${q.repo}/contents/${ep(q.path)}?ref=${encodeURIComponent(q.branch || '')}`), j = await r.json();
+      if (!r.ok) return send(r.status, { error: j.message });
+      if (Array.isArray(j) || j.type !== 'file') return send(400, { error: 'Not a file' });
+      if (!j.content || j.size > 1048576) return send(400, { error: 'File too large to edit (max 1 MB)' });
+      const buf = Buffer.from(j.content, 'base64'); if (buf.includes(0)) return send(400, { error: 'Binary file cannot be edited' });
+      return send(200, { text: buf.toString('utf8') });
+    }
+    if (route === 'file/delete') {
+      const { repo, branch, path, message } = body; if (!okRepo(repo) || !branch || !safe(path)) return send(400, { error: 'Invalid request' });
+      const u = `/repos/${repo}/contents/${ep(path)}`, g = await gh(t, `${u}?ref=${encodeURIComponent(branch)}`), gj = await g.json();
+      if (!g.ok) return send(g.status, { error: gj.message }); if (Array.isArray(gj)) return send(400, { error: 'Folders cannot be deleted here' });
+      const d = await gh(t, u, { method: 'DELETE', body: JSON.stringify({ message: message || 'Delete ' + path, sha: gj.sha, branch }) }), dj = await d.json();
+      return d.ok ? send(200, { ok: true, url: dj.commit.html_url }) : send(d.status, { error: dj.message });
     }
     if (route === 'repo/delete') {
       const rp = String(body.repo || ''); if (!okRepo(rp) || body.confirm !== rp) return send(400, { error: 'Confirmation does not match' });
