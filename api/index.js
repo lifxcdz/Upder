@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { GITHUB_CLIENT_ID: CID, GITHUB_CLIENT_SECRET: CS, SESSION_SECRET: SS, APP_URL } = process.env;
+const { GITHUB_CLIENT_ID: CID, GITHUB_CLIENT_SECRET: CS, SESSION_SECRET: SS, APP_URL, GOOGLE_CLIENT_ID: GID, GOOGLE_CLIENT_SECRET: GS } = process.env;
 const key = () => crypto.createHash('sha256').update(SS || '').digest();
 const enc = o => { const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', key(), iv); const d = Buffer.concat([c.update(JSON.stringify(o), 'utf8'), c.final()]); return Buffer.concat([iv, c.getAuthTag(), d]).toString('base64url'); };
 const dec = s => { try { const b = Buffer.from(s, 'base64url'), d = crypto.createDecipheriv('aes-256-gcm', key(), b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28)); return JSON.parse(Buffer.concat([d.update(b.subarray(28)), d.final()]).toString()); } catch { return null; } };
@@ -12,6 +12,7 @@ let devC = { t: 0, v: null };
 const safe = p => typeof p === 'string' && p && !p.split('/').some(x => !x || x === '..');
 const ep = p => p.split('/').map(encodeURIComponent).join('/');
 const rd = async (...c) => { if (!RU) return null; try { const r = await fetch(RU, { method: 'POST', headers: { Authorization: 'Bearer ' + RT }, body: JSON.stringify(c) }); return (await r.json()).result; } catch { return null; } };
+const reg = async (id, o) => { if (!RU) return; if ((await rd('SISMEMBER', 'ghum:hidden', id)) === 1) return; await rd('HSET', 'ghum:profiles', id, JSON.stringify({ ...o, t: Date.now() })); };
 
 module.exports = async (req, res) => {
   const route = [].concat(req.query.route || new URL(req.url, 'http://x').pathname.replace(/^\/api\//, '')).join('/').replace(/\/+$/, ''), q = req.query, body = req.body || {}, ck = cookies(req);
@@ -20,7 +21,7 @@ module.exports = async (req, res) => {
   const go = u => { res.statusCode = 302; res.setHeader('Location', u); res.end(); };
   const start = async (t, cb) => {
     const r = await gh(t, '/user'); if (!r.ok) return cb(false);
-    const u = await r.json(); setCookie(res, 'sid', enc({ t, login: u.login, avatar: u.avatar_url }), 2592000); cb(true);
+    const u = await r.json(); setCookie(res, 'sid', enc({ t, login: u.login, avatar: u.avatar_url }), 2592000); await reg('gh:' + u.login, { n: u.login, a: u.avatar_url, p: 'github', u: u.html_url }); cb(true);
   };
   try {
     if (route === 'auth/login') {
@@ -38,15 +39,35 @@ module.exports = async (req, res) => {
       const t = String(body.token || '').trim(); if (!t) return send(400, { error: 'Token required' });
       return start(t, ok => ok ? send(200, { ok: true }) : send(401, { error: 'Invalid token' }));
     }
-    if (route === 'auth/logout') { setCookie(res, 'sid', '', 0); return send(200, { ok: true }); }
+    if (route === 'auth/google') {
+      if (!GID || !GS) return send(400, { error: 'Google login not configured' });
+      const st = crypto.randomBytes(16).toString('hex'); setCookie(res, 'st', st, 600);
+      return go(`https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(GID)}&redirect_uri=${encodeURIComponent(base + '/api/auth/google/callback')}&response_type=code&scope=${encodeURIComponent('openid profile')}&state=${st}&prompt=select_account`);
+    }
+    if (route === 'auth/google/callback') {
+      if (!q.code || q.state !== ck.st) return go('/connect?err=1');
+      const tr = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ code: q.code, client_id: GID, client_secret: GS, redirect_uri: base + '/api/auth/google/callback', grant_type: 'authorization_code' }) });
+      const tj = await tr.json(); if (!tj.access_token) return go('/connect?err=1');
+      const u = await (await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { Authorization: 'Bearer ' + tj.access_token } })).json();
+      if (!u.sub) return go('/connect?err=1');
+      const g = { id: u.sub, name: u.name || 'google user', pic: u.picture || '' };
+      setCookie(res, 'gid', enc(g), 2592000); await reg('g:' + g.id, { n: g.name, a: g.pic, p: 'google' });
+      return go('/');
+    }
+    if (route === 'auth/logout') { if (body.all || !body.google) setCookie(res, 'sid', '', 0); if (body.all || body.google) setCookie(res, 'gid', '', 0); return send(200, { ok: true }); }
     if (route === 'dev') {
       const u = process.env.DEV_GITHUB_LOGIN; if (!u || !/^[\w-]+$/.test(u)) return send(200, { on: false });
       if (Date.now() - devC.t > 3600000) {
         devC = { t: Date.now(), v: null };
-        try { const r = await fetch('https://api.github.com/users/' + u, { headers: { 'User-Agent': 'github-upload-manager', Accept: 'application/vnd.github+json' } }); const j = await r.json(); if (r.ok && j.type === 'User') devC.v = { on: true, login: j.login, name: j.name || j.login, avatar: j.avatar_url, url: j.html_url }; } catch {}
+        try { const r = await fetch('https://api.github.com/users/' + u, { headers: { 'User-Agent': 'github-upload-manager', Accept: 'application/vnd.github+json' } }); const j = await r.json(); if (r.ok && j.type === 'User') devC.v = { on: true, login: j.login, name: j.name || j.login, avatar: j.avatar_url, url: j.html_url, email: j.email || null }; } catch {}
         if (!devC.v) devC.t = Date.now() - 3300000;
       }
       return send(200, devC.v || { on: false });
+    }
+    if (route === 'profiles') {
+      const v = await rd('HVALS', 'ghum:profiles'); if (!Array.isArray(v)) return send(200, { items: [] });
+      const items = v.map(x => { try { return JSON.parse(x); } catch { return null; } }).filter(Boolean).sort((a, b) => b.t - a.t).slice(0, 60).map(x => ({ n: x.n, a: x.a, p: x.p, u: x.u || '' }));
+      return send(200, { items });
     }
     if (route === 'rating') {
       const v = await rd('HVALS', 'ghum:ratings'); if (!Array.isArray(v)) return send(200, { on: !!RU, avg: 0, count: 0 });
@@ -54,9 +75,15 @@ module.exports = async (req, res) => {
     }
     const s = ck.sid && dec(ck.sid);
     if (route === 'me') {
-      let used = false, mine = 0;
+      let used = false, mine = 0, hidden = false; const gs = ck.gid && dec(ck.gid), pid = s ? 'gh:' + s.login : gs ? 'g:' + gs.id : null; if (pid && RU) hidden = (await rd('SISMEMBER', 'ghum:hidden', pid)) === 1;
       if (s && RU) { used = (await rd('SISMEMBER', 'ghum:used', s.login)) === 1; mine = +(await rd('HGET', 'ghum:ratings', s.login)) || 0; }
-      return send(200, { connected: !!s, login: s && s.login, avatar: s && s.avatar, oauth: !!(CID && CS), rate: !!RU, used, mine });
+      return send(200, { connected: !!s, login: s && s.login, avatar: s && s.avatar, oauth: !!(CID && CS), rate: !!RU, used, mine, google: !!(GID && GS), guser: gs ? { name: gs.name, pic: gs.pic } : null, hidden });
+    }
+    if (route === 'profile/visibility') {
+      const gs = ck.gid && dec(ck.gid), id = s ? 'gh:' + s.login : gs ? 'g:' + gs.id : null; if (!id || !RU) return send(401, { error: 'Not signed in' });
+      if (body.show) { await rd('SREM', 'ghum:hidden', id); await reg(id, s ? { n: s.login, a: s.avatar, p: 'github', u: 'https://github.com/' + s.login } : { n: gs.name, a: gs.pic, p: 'google' }); }
+      else { await rd('SADD', 'ghum:hidden', id); await rd('HDEL', 'ghum:profiles', id); }
+      return send(200, { ok: true });
     }
     if (!s) return send(401, { error: 'Not connected' });
     const t = s.t;
@@ -119,7 +146,7 @@ module.exports = async (req, res) => {
       const rp = String(body.repo || ''); if (!okRepo(rp) || body.confirm !== rp) return send(400, { error: 'Confirmation does not match' });
       const r = await gh(t, '/repos/' + rp, { method: 'DELETE' });
       if (r.status === 204) return send(200, { ok: true });
-      const j = await r.json().catch(() => ({})); return send(r.status, { error: (j.message || 'Delete failed') + (r.status === 403 || r.status === 404 ? ' (token needs delete_repo permission and admin access)' : '') });
+      const j = await r.json().catch(() => ({})); return send(r.status, { error: (j.message || 'Delete failed') + (r.status === 403 || r.status === 404 ? ' (token scopes: ' + (r.headers.get('x-oauth-scopes') || 'none') + '; needs delete_repo)' : '') });
     }
     if (route === 'repo/create') {
       const n = String(body.name || '').trim(); if (!/^[\w.-]{1,100}$/.test(n)) return send(400, { error: 'Invalid repository name' });
