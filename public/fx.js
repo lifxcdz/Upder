@@ -1,0 +1,1 @@
+document.addEventListener('pointerdown',e=>{const t=e.target.closest&&e.target.closest('a,button,summary');if(!t)return;t.classList.add('prs');setTimeout(()=>t.classList.remove('prs'),450)},{passive:true});
