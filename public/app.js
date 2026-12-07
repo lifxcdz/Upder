@@ -37,7 +37,7 @@ class Up{
   f('.sel').textContent=kind==='folder'?'Select Folder':'Select Files';
   f('.hint').textContent=kind==='folder'?'Choose or drop a folder. Subfolders are kept.':'Choose or drop multiple files.';
   f('.sel').onclick=()=>this.inp.click();
-  if(kind==='folder'){f('.zp').hidden=true;f('.zr').hidden=true;f('.nf').hidden=true}
+  if(kind==='folder'){f('.zp').hidden=true;f('.nf').hidden=true}
   f('.zp').onclick=()=>f('.zin').click();
   f('.zin').onchange=async ev=>{const z=ev.target.files[0];ev.target.value='';if(!z)return;await this.zip(z)};
   f('.na').onclick=()=>{let n=f('.nn').value.trim().replace(/\\/g,'/').replace(/^\/+|\/+$/g,'');if(!n)return toast('Enter a file name',1);
@@ -58,7 +58,7 @@ class Up{
   try{const es=await unzip(await z.arrayBuffer());let l=[];
    for(const x of es){let n=x.name.replace(/\\/g,'/').replace(/^\/+/,'');const parts=n.split('/');if(parts.includes('..')||parts[0]==='__MACOSX'||parts[parts.length-1]==='.DS_Store')continue;l.push({n,x})}
    if(!l.length)return toast('The ZIP has no files',1);if(l.length>1000)return toast('Too many files in ZIP (max 1000)',1);
-   if(this.f('.zs').checked){const t=l[0].n.split('/')[0];if(l.every(y=>y.n.includes('/')&&y.n.split('/')[0]===t))l=l.map(y=>({...y,n:y.n.slice(t.length+1)})).filter(y=>y.n)}
+   {const t=l[0].n.split('/')[0];if(l.every(y=>y.n.includes('/')&&y.n.split('/')[0]===t))l=l.map(y=>({...y,n:y.n.slice(t.length+1)})).filter(y=>y.n)}
    const out=[];for(const{n,x}of l){const nm=n.split('/').pop();out.push([x.us>MAX?{name:nm,size:x.us}:new File([await x.read()],nm),n])}
    this.add(out);toast(out.length+' files extracted from ZIP')}
   catch(e){toast(e.message,1)}}
