@@ -133,3 +133,7 @@ body.home{position:relative}.nav,.hero,.wrap,.foot{position:relative;z-index:1}
 .hero .live{grid-column:1;justify-content:flex-start}.fg{grid-template-columns:repeat(3,1fr)}
 .steps{gap:64px}.st{grid-template-columns:1fr 1fr;align-items:center;gap:56px}.st .ilw{justify-self:end}.st:nth-child(even) .ilw{order:-1;justify-self:start}
 }
+
+.sec{padding:28px 0 0}#pf{margin:14px 0 0}.sl{padding:2px 2px 2px}
+.lgb{color:var(--m);font-weight:600;font-size:13px;padding:8px 10px;border-radius:8px}.lgb:is(:active,.prs,:focus-visible){outline:1.5px solid var(--a);outline-offset:2px}
+.live .sk{display:inline-block}
