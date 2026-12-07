@@ -13,7 +13,7 @@ const toast=(m,e)=>{const t=$('#toast');t.textContent=m;t.className='show'+(e?' 
 let pend=0;const lb=()=>{const b=$('#lb');b.style.opacity=pend?1:0;b.style.width=pend?'70%':'100%';if(!pend)setTimeout(()=>{if(!pend)b.style.width='0'},350)};
 const api=async(p,b)=>{pend++;lb();try{const r=await fetch('/api/'+p,b?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)}:{});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Error '+r.status);return j}finally{pend--;lb()}};
 const withBtn=async(b,f)=>{b.classList.add('ld');try{return await f()}finally{b.classList.remove('ld')}};
-const skel=n=>'<div class="sk"></div>'.repeat(n);
+const skel=()=>'<div class="ldw">'+'<div class="cl"><i><span class="cssload-loading cssload-one"></span><span class="cssload-loading cssload-two"></span><span class="cssload-loading-center"></span></i></div>'+'</div>';
 const b64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=()=>no(new Error('Cannot read file'));r.readAsDataURL(f)});
 const walk=(e,p,out)=>new Promise(res=>{if(e.isFile)e.file(f=>{out.push([f,p+e.name]);res()},()=>res());else{const rd=e.createReader(),all=[],nx=()=>rd.readEntries(async es=>{if(!es.length){for(const c of all)await walk(c,p+e.name+'/',out);res()}else{all.push(...es);nx()}},()=>res());nx()}});
 
