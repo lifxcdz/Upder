@@ -15,6 +15,20 @@ const api=async(p,b)=>{pend++;lb();try{const r=await fetch('/api/'+p,b?{method:'
 const withBtn=async(b,f)=>{b.classList.add('ld');try{return await f()}finally{b.classList.remove('ld')}};
 const skel=()=>'<div class="ldw">'+'<div class="cl"><i><span class="cssload-loading cssload-one"></span><span class="cssload-loading cssload-two"></span><span class="cssload-loading-center"></span></i></div>'+'</div>';
 const b64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=()=>no(new Error('Cannot read file'));r.readAsDataURL(f)});
+const unzip=async buf=>{const v=new DataView(buf),u=new Uint8Array(buf),td=new TextDecoder();let e=-1;
+ for(let i=buf.byteLength-22;i>=Math.max(0,buf.byteLength-65557);i--)if(v.getUint32(i,true)===0x06054b50){e=i;break}
+ if(e<0)throw new Error('Not a valid ZIP file');
+ const n=v.getUint16(e+10,true);let p=v.getUint32(e+16,true);const out=[];
+ for(let k=0;k<n;k++){if(v.getUint32(p,true)!==0x02014b50)throw new Error('Corrupt ZIP file');
+  const fl=v.getUint16(p+8,true),m=v.getUint16(p+10,true),cs=v.getUint32(p+20,true),us=v.getUint32(p+24,true),nl=v.getUint16(p+28,true),xl=v.getUint16(p+30,true),cl=v.getUint16(p+32,true),lo=v.getUint32(p+42,true);
+  const name=td.decode(u.subarray(p+46,p+46+nl));p+=46+nl+xl+cl;
+  if(name.endsWith('/'))continue;
+  if(fl&1)throw new Error('Password-protected ZIP is not supported');
+  if(cs===0xFFFFFFFF||us===0xFFFFFFFF||lo===0xFFFFFFFF)throw new Error('ZIP64 is not supported');
+  out.push({name,m,cs,us,lo})}
+ return out.map(x=>({...x,read:async()=>{const ds=x.lo+30+v.getUint16(x.lo+26,true)+v.getUint16(x.lo+28,true),d=u.subarray(ds,ds+x.cs);
+  if(x.m===0)return d;if(x.m!==8)throw new Error('Unsupported compression in '+x.name);
+  return new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())}}))};
 const walk=(e,p,out)=>new Promise(res=>{if(e.isFile)e.file(f=>{out.push([f,p+e.name]);res()},()=>res());else{const rd=e.createReader(),all=[],nx=()=>rd.readEntries(async es=>{if(!es.length){for(const c of all)await walk(c,p+e.name+'/',out);res()}else{all.push(...es);nx()}},()=>res());nx()}});
 
 class Up{
@@ -23,17 +37,32 @@ class Up{
   f('.sel').textContent=kind==='folder'?'Select Folder':'Select Files';
   f('.hint').textContent=kind==='folder'?'Choose or drop a folder. Subfolders are kept.':'Choose or drop multiple files.';
   f('.sel').onclick=()=>this.inp.click();
-  this.inp.onchange=()=>{this.add([...this.inp.files].map(x=>[x,kind==='folder'&&x.webkitRelativePath?x.webkitRelativePath:x.name]));this.inp.value=''};
+  if(kind==='folder'){f('.zp').hidden=true;f('.zr').hidden=true;f('.nf').hidden=true}
+  f('.zp').onclick=()=>f('.zin').click();
+  f('.zin').onchange=async ev=>{const z=ev.target.files[0];ev.target.value='';if(!z)return;await this.zip(z)};
+  f('.na').onclick=()=>{let n=f('.nn').value.trim().replace(/\\/g,'/').replace(/^\/+|\/+$/g,'');if(!n)return toast('Enter a file name',1);
+   if(n.split('/').some(x=>!x||x==='..'))return toast('Invalid file name',1);if(!f('.nt').value)return toast('Paste some content first',1);
+   if(this.q.some(x=>x.p===n))return toast('A file with that name is already in the list',1);
+   this.add([[new File([f('.nt').value],n.split('/').pop(),{type:'text/plain'}),n]]);f('.nn').value='';f('.nt').value='';toast('Added to upload list')};
+  this.inp.onchange=()=>{if(!st.repo){this.inp.value='';return toast('Select a repository first',1)}this.add([...this.inp.files].map(x=>[x,kind==='folder'&&x.webkitRelativePath?x.webkitRelativePath:x.name]));this.inp.value=''};
   const dz=f('.drop');['dragover','dragenter'].forEach(e=>dz.addEventListener(e,ev=>{ev.preventDefault();dz.classList.add('hl')}));
   ['dragleave','drop'].forEach(e=>dz.addEventListener(e,()=>dz.classList.remove('hl')));
-  dz.addEventListener('drop',async ev=>{ev.preventDefault();const out=[];for(const it of [...ev.dataTransfer.items]){const e=it.webkitGetAsEntry&&it.webkitGetAsEntry();if(!e||(kind==='files'&&!e.isFile))continue;await walk(e,'',out)}this.add(out)});
+  dz.addEventListener('drop',async ev=>{ev.preventDefault();if(!st.repo)return toast('Select a repository first',1);const out=[];for(const it of [...ev.dataTransfer.items]){const e=it.webkitGetAsEntry&&it.webkitGetAsEntry();if(!e||(kind==='files'&&!e.isFile))continue;await walk(e,'',out)}this.add(out)});
   f('.go').onclick=()=>this.run(this.q.filter(x=>x.s==='wait'));
   f('.rt').onclick=()=>this.run(this.q.filter(x=>x.s==='fail'&&x.f.size<=MAX));
   f('.clr').onclick=()=>{if(!this.busy){this.q=[];this.draw()}};
   f('.list').onclick=e=>{const b=e.target.closest('.x');if(b&&!this.busy){this.q.splice(+b.dataset.i,1);this.draw()}};
   this.tgt();this.draw()}
  f(s){return this.el.querySelector(s)}
- tgt(){this.f('.tgt').innerHTML=st.repo?`Target: <b>${esc(st.repo)}</b>${cpy(st.repo)} @ ${esc(st.branch)} / ${esc(st.dest||'(root)')} · <a href="/repos">change</a>`:'<a href="/repos">Select a repository first</a>'}
+ async zip(z){if(!st.repo)return toast('Select a repository first',1);
+  try{const es=await unzip(await z.arrayBuffer());let l=[];
+   for(const x of es){let n=x.name.replace(/\\/g,'/').replace(/^\/+/,'');const parts=n.split('/');if(parts.includes('..')||parts[0]==='__MACOSX'||parts[parts.length-1]==='.DS_Store')continue;l.push({n,x})}
+   if(!l.length)return toast('The ZIP has no files',1);if(l.length>1000)return toast('Too many files in ZIP (max 1000)',1);
+   if(this.f('.zs').checked){const t=l[0].n.split('/')[0];if(l.every(y=>y.n.includes('/')&&y.n.split('/')[0]===t))l=l.map(y=>({...y,n:y.n.slice(t.length+1)})).filter(y=>y.n)}
+   const out=[];for(const{n,x}of l){const nm=n.split('/').pop();out.push([x.us>MAX?{name:nm,size:x.us}:new File([await x.read()],nm),n])}
+   this.add(out);toast(out.length+' files extracted from ZIP')}
+  catch(e){toast(e.message,1)}}
+ tgt(){const ok=!!st.repo;['.sel','.zp','.na'].forEach(s=>{const b=this.f(s);if(b)b.disabled=!ok});this.f('.drop').classList.toggle('off',!ok);this.f('.hint').dataset.need=ok?'':'1';this.f('.tgt').innerHTML=st.repo?`Target: <b>${esc(st.repo)}</b>${cpy(st.repo)} @ ${esc(st.branch)} / ${esc(st.dest||'(root)')} · <a href="/repos">change</a>`:'<a href="/repos">Select a repository first</a>'}
  add(l){for(const[f,p]of l){if(this.q.some(x=>x.p===p)||f.name==='.DS_Store')continue;const big=f.size>MAX;this.q.push({f,p,s:big?'fail':'wait',e:big?'Larger than 3 MB':''})}this.draw()}
  draw(){const L={wait:'Ready',up:'Uploading',ok:'Done',fail:'Failed',skip:'Skipped'};
   this.f('.list').innerHTML=this.q.map((x,i)=>`<div class="fi ${x.s}"><div class="fn"><b>${esc(x.p)}</b><small>${fmt(x.f.size)} · ${x.p.includes('.')?esc(x.p.split('.').pop().toUpperCase()):'FILE'}</small>${x.e?`<small class="er">${esc(x.e)}</small>`:''}</div><span class="tag">${L[x.s]}</span><button class="x" data-i="${i}" aria-label="Remove">×</button></div>`).join('')||'<p class="m">No files selected.</p>';
@@ -59,13 +88,13 @@ class Up{
 
 async function loadRepos(){repos=(await api('repos')).repos;if(st.repo&&!repos.find(r=>r.n===st.repo))st.repo='';if(st.repo&&!st.branch)st.branch=repos.find(r=>r.n===st.repo).b}
 async function branches(){const j=await api('branches?repo='+st.repo);if(!j.branches.includes(st.branch))st.branch=j.branches[0]||st.branch;$('#br').innerHTML=j.branches.map(b=>`<option ${b===st.branch?'selected':''}>${esc(b)}</option>`).join('')}
-async function tree(){$('#tr').innerHTML=skel(4);try{const j=await api(`tree?repo=${st.repo}&branch=${encodeURIComponent(st.branch)}`);st.dirs=j.dirs;st.tr=j.truncated}catch(e){st.dirs={};toast(e.message,1)}trR()}
-function rlR(){const q=$('#rq').value.toLowerCase();$('#rl').innerHTML=repos.filter(r=>r.n.toLowerCase().includes(q)).slice(0,100).map(r=>`<button class="tn ${r.n===st.repo?'on':''}" data-n="${esc(r.n)}">${esc(r.n)}<small>${r.p?'private':'public'}</small></button>`).join('')||'<p class="m">No repositories found.</p>'}
-function trR(){const d=st.dirs||{},ks=Object.keys(d).sort((a,b)=>a.replace(/\//g,'\0')<b.replace(/\//g,'\0')?-1:1);
- $('#tr').innerHTML=st.repo?`<button class="tn ${st.dest===''?'on':''}" data-p="">/ (root)</button>`+ks.map(k=>`<button class="tn ${st.dest===k?'on':''}" style="padding-left:${12+(k.split('/').length-1)*16}px" data-p="${esc(k)}"><svg class="i"><use href="#fd"/></svg>${esc(k.split('/').pop())}<small>${d[k]} files</small></button>`).join(''):'<p class="m">Pick a repository first.</p>';
+async function tree(){$('#tr').innerHTML=skel(4);try{const j=await api(`tree?repo=${st.repo}&branch=${encodeURIComponent(st.branch)}`);st.dirs=j.dirs;st.files=j.files||[];st.tr=j.truncated}catch(e){st.dirs={};st.files=[];toast(e.message,1)}trR()}
+function rlR(){$('#rg').hidden=!st.repo;$('#fcard').hidden=!st.repo;$('#dz').hidden=!st.repo;const q=$('#rq').value.toLowerCase();$('#rl').innerHTML=repos.filter(r=>r.n.toLowerCase().includes(q)).slice(0,100).map(r=>`<button class="tn ${r.n===st.repo?'on':''}" data-n="${esc(r.n)}">${esc(r.n)}<small>${r.p?'private':'public'}</small></button>`).join('')||'<p class="m">No repositories found.</p>'}
+function trR(){const d=st.dirs||{},tq=$('#tq').value.trim().toLowerCase(),ks=Object.keys(d).filter(k=>!tq||k.toLowerCase().includes(tq)).sort((a,b)=>a.replace(/\//g,'\0')<b.replace(/\//g,'\0')?-1:1);
+ $('#tr').innerHTML=st.repo?(tq?'':`<button class="tn ${st.dest===''?'on':''}" data-p="">/ (root)</button>`)+ks.map(k=>`<button class="tn ${st.dest===k?'on':''}" style="padding-left:${12+(k.split('/').length-1)*16}px" data-p="${esc(k)}"><svg class="i"><use href="#fd"/></svg>${esc(k.split('/').pop())}<small>${d[k]} files</small></button>`).join('')+(tq&&!ks.length?'<p class="m">No matching folders.</p>':''):'<p class="m">Pick a repository first.</p>';
  $('#tn2').textContent=st.tr?'Large repository: folder list is partial. You can type a path below.':'';
  $('#dest').innerHTML=st.repo?`Upload target: <b>${esc(st.repo)}</b>${cpy(st.repo)} @ ${esc(st.branch)} / ${esc(st.dest||'(root)')}`:''}
-async function pick(n){const r=repos.find(x=>x.n===n);st.repo=n;st.branch=r.b;st.dest='';st.dirs=null;rlR();dzR();$('#ed').hidden=true;try{await branches();await tree();br2('')}catch(e){toast(e.message,1)}}
+async function pick(n){const r=repos.find(x=>x.n===n);st.repo=n;st.branch=r.b;st.dest='';st.dirs=null;st.files=[];$('#tq').value='';$('#fq').value='';rlR();dzR();$('#ed').hidden=true;try{await branches();await tree();br2('')}catch(e){toast(e.message,1)}}
 async function rp(){rlR();dzR();if(st.repo&&!st.dirs){try{await branches();await tree();br2('')}catch(e){toast(e.message,1)}}else{trR();br2(st.bp||'')}}
 function ov(){const h=H(),ok=h.reduce((a,x)=>a+x.ok,0),fl=h.reduce((a,x)=>a+x.fail,0),sc=h.filter(x=>!x.fail&&x.ok).length,l=h[0];
  const c=(t,v,s='')=>`<div class="card"><small class="m">${t}</small><div class="big">${esc(v)}</div><small class="m">${esc(s)}</small></div>`;
@@ -95,11 +124,17 @@ $('#hc').onclick=()=>{if(confirm(I18N.t('Clear all upload history?'))){sv('ghum_
 $('#sSv').onclick=()=>{S.theme=$('#sTh').value;S.msg=$('#sMs').value.trim()||'Upload {file}';S.repo=$('#sRp').value;sv('ghum_s',S);document.documentElement.dataset.theme=S.theme;
  if(S.repo){const r=repos.find(x=>x.n===S.repo);if(r&&st.repo!==S.repo){st={repo:r.n,branch:r.b,dest:'',dirs:null}}}toast('Settings saved')};
 $('#sOut').onclick=out;
-async function br2(p=''){if(!st.repo)return;st.bp=p;const c=$('#fb');c.innerHTML=skel(5);
+async function br2(p=''){if(!st.repo)return;st.bp=p;$('#fq').value='';const c=$('#fb');c.innerHTML=skel(5);
  try{const j=await api(`contents?repo=${st.repo}&branch=${encodeURIComponent(st.branch)}&path=${encodeURIComponent(p)}`),ps=p?p.split('/'):[];
   $('#bc').innerHTML=`<button class="tag" data-p="">${esc(st.repo.split('/')[1])}</button>`+ps.map((x,i)=>`/ <button class="tag" data-p="${esc(ps.slice(0,i+1).join('/'))}">${esc(x)}</button>`).join('');
   c.innerHTML=j.items.map(x=>x.type==='dir'?`<button class="tn" data-p="${esc(x.path)}"><svg class="i"><use href="#fd"/></svg>${esc(x.name)}</button>`:`<div class="fi"><div class="fn"><b>${esc(x.name)}</b><small>${fmt(x.size)}</small></div><a class="tag" target="_blank" rel="noopener" href="${esc(x.url)}">open</a>${cpy(x.path)}<div class="acts"><button class="tag" data-e="${esc(x.path)}">edit</button><button class="tag dg" data-d="${esc(x.path)}">delete</button></div></div>`).join('')||'<p class="m">Empty folder.</p>'}
  catch(e){c.innerHTML=`<p class="m">${esc(e.message)}</p>`}}
+const ghu=p=>`https://github.com/${st.repo}/blob/${encodeURIComponent(st.branch)}/${p.split('/').map(encodeURIComponent).join('/')}`;
+function fsr(){const q=$('#fq').value.trim().toLowerCase();if(!q)return br2(st.bp||'');
+ const ds=Object.keys(st.dirs||{}).filter(k=>k.toLowerCase().includes(q)).sort().slice(0,50),fs=(st.files||[]).filter(k=>k.toLowerCase().includes(q)).slice(0,100);
+ $('#bc').innerHTML='<small class="m">search results</small>';
+ $('#fb').innerHTML=ds.map(k=>`<button class="tn" data-p="${esc(k)}"><svg class="i"><use href="#fd"/></svg>${esc(k)}</button>`).join('')+fs.map(k=>`<div class="fi"><div class="fn"><b>${esc(k.split('/').pop())}</b><small>${esc(k.includes('/')?k.slice(0,k.lastIndexOf('/')):'(root)')}</small></div><a class="tag" target="_blank" rel="noopener" href="${esc(ghu(k))}">open</a>${cpy(k)}<div class="acts"><button class="tag" data-e="${esc(k)}">edit</button><button class="tag dg" data-d="${esc(k)}">delete</button></div></div>`).join('')||'<p class="m">No matches.</p>'}
+$('#fq').oninput=fsr;$('#tq').oninput=trR;
 const bclick=e=>{const d=e.target.closest('[data-d]'),ed=e.target.closest('[data-e]');if(d)return delFile(d.dataset.d);if(ed)return editFile(ed.dataset.e);const b=e.target.closest('[data-p]');if(b)br2(b.dataset.p)};$('#fb').onclick=bclick;$('#bc').onclick=bclick;
 $('#bu').onclick=()=>{if(!st.repo)return toast('Pick a repository first',1);st.dest=st.bp||'';trR();toast('Upload target: '+(st.dest||'root'))};
 $('#cr').onclick=()=>withBtn($('#cr'),async()=>{const name=$('#cn').value.trim();if(!name)return toast('Enter a repository name',1);
