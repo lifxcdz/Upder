@@ -8,11 +8,12 @@ const setCookie = (res, n, v, age) => res.setHeader('Set-Cookie', [].concat(res.
 const gh = (t, p, o = {}) => fetch('https://api.github.com' + p, { ...o, headers: { Authorization: 'Bearer ' + t, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'github-upload-manager', ...(o.headers || {}) } });
 const okRepo = r => /^[\w.-]+\/[\w.-]+$/.test(r || '');
 const RU = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL, RT = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
-let devC = { t: 0, v: null };
+let devC = { t: 0, v: null }, stC = { t: 0, v: null };
 const safe = p => typeof p === 'string' && p && !p.split('/').some(x => !x || x === '..');
 const ep = p => p.split('/').map(encodeURIComponent).join('/');
 const rd = async (...c) => { if (!RU) return null; try { const r = await fetch(RU, { method: 'POST', headers: { Authorization: 'Bearer ' + RT }, body: JSON.stringify(c) }); return (await r.json()).result; } catch { return null; } };
 const reg = async (id, o) => { if (!RU) return; if ((await rd('SISMEMBER', 'ghum:hidden', id)) === 1) return; await rd('HSET', 'ghum:profiles', id, JSON.stringify({ ...o, t: Date.now() })); };
+const bump = async (...k) => { for (const x of k) await rd('INCR', 'ghum:c:' + x); };
 
 module.exports = async (req, res) => {
   const route = [].concat(req.query.route || new URL(req.url, 'http://x').pathname.replace(/^\/api\//, '')).join('/').replace(/\/+$/, ''), q = req.query, body = req.body || {}, ck = cookies(req);
@@ -21,7 +22,7 @@ module.exports = async (req, res) => {
   const go = u => { res.statusCode = 302; res.setHeader('Location', u); res.end(); };
   const start = async (t, cb) => {
     const r = await gh(t, '/user'); if (!r.ok) return cb(false);
-    const u = await r.json(); setCookie(res, 'sid', enc({ t, login: u.login, avatar: u.avatar_url }), 2592000); await reg('gh:' + u.login, { n: u.login, a: u.avatar_url, p: 'github', u: u.html_url }); cb(true);
+    const u = await r.json(); setCookie(res, 'sid', enc({ t, login: u.login, avatar: u.avatar_url }), 2592000); await reg('gh:' + u.login, { n: u.login, a: u.avatar_url, p: 'github', u: u.html_url }); await bump('logins', 'usage'); cb(true);
   };
   try {
     if (route === 'auth/login') {
@@ -51,7 +52,7 @@ module.exports = async (req, res) => {
       const u = await (await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { Authorization: 'Bearer ' + tj.access_token } })).json();
       if (!u.sub) return go('/connect?err=1');
       const g = { id: u.sub, name: u.name || 'google user', pic: u.picture || '' };
-      setCookie(res, 'gid', enc(g), 2592000); await reg('g:' + g.id, { n: g.name, a: g.pic, p: 'google' });
+      setCookie(res, 'gid', enc(g), 2592000); await reg('g:' + g.id, { n: g.name, a: g.pic, p: 'google' }); await bump('logins', 'usage');
       return go('/');
     }
     if (route === 'auth/logout') { if (body.all || !body.google) setCookie(res, 'sid', '', 0); if (body.all || body.google) setCookie(res, 'gid', '', 0); return send(200, { ok: true }); }
@@ -63,6 +64,11 @@ module.exports = async (req, res) => {
         if (!devC.v) devC.t = Date.now() - 3300000;
       }
       return send(200, devC.v || { on: false });
+    }
+    if (route === 'stats') {
+      if (Date.now() - stC.t < 5000 && stC.v) return send(200, stC.v);
+      const v = await rd('MGET', 'ghum:c:uploads', 'ghum:c:logins', 'ghum:c:usage'); if (!Array.isArray(v)) return send(200, { on: false });
+      const n = v.map(x => +x || 0); stC = { t: Date.now(), v: { on: true, uploads: n[0], logins: n[1], usage: n[2] } }; return send(200, stC.v);
     }
     if (route === 'profiles') {
       const v = await rd('HVALS', 'ghum:profiles'); if (!Array.isArray(v)) return send(200, { items: [] });
@@ -123,7 +129,7 @@ module.exports = async (req, res) => {
       if (g.ok) { const j = await g.json(); if (Array.isArray(j)) return send(400, { error: 'Path is a folder' }); if (!replace) return send(200, { exists: true }); sha = j.sha; }
       else if (g.status !== 404) return send(g.status, { error: (await g.json()).message });
       const p = await gh(t, u, { method: 'PUT', body: JSON.stringify({ message: message || 'Upload ' + path, content, branch, sha }) }), j = await p.json();
-      if (p.ok) await rd('SADD', 'ghum:used', s.login);
+      if (p.ok) { await rd('SADD', 'ghum:used', s.login); await bump('uploads', 'usage'); }
       return p.ok ? send(200, { ok: true, url: j.commit.html_url }) : send(p.status, { error: j.message });
     }
     if (route === 'file/get') {
@@ -140,17 +146,19 @@ module.exports = async (req, res) => {
       const u = `/repos/${repo}/contents/${ep(path)}`, g = await gh(t, `${u}?ref=${encodeURIComponent(branch)}`), gj = await g.json();
       if (!g.ok) return send(g.status, { error: gj.message }); if (Array.isArray(gj)) return send(400, { error: 'Folders cannot be deleted here' });
       const d = await gh(t, u, { method: 'DELETE', body: JSON.stringify({ message: message || 'Delete ' + path, sha: gj.sha, branch }) }), dj = await d.json();
+      if (d.ok) await bump('usage');
       return d.ok ? send(200, { ok: true, url: dj.commit.html_url }) : send(d.status, { error: dj.message });
     }
     if (route === 'repo/delete') {
       const rp = String(body.repo || ''); if (!okRepo(rp) || body.confirm !== rp) return send(400, { error: 'Confirmation does not match' });
       const r = await gh(t, '/repos/' + rp, { method: 'DELETE' });
-      if (r.status === 204) return send(200, { ok: true });
+      if (r.status === 204) { await bump('usage'); return send(200, { ok: true }); }
       const j = await r.json().catch(() => ({})); return send(r.status, { error: (j.message || 'Delete failed') + (r.status === 403 || r.status === 404 ? ' (token scopes: ' + (r.headers.get('x-oauth-scopes') || 'none') + '; needs delete_repo)' : '') });
     }
     if (route === 'repo/create') {
       const n = String(body.name || '').trim(); if (!/^[\w.-]{1,100}$/.test(n)) return send(400, { error: 'Invalid repository name' });
       const r = await gh(t, '/user/repos', { method: 'POST', body: JSON.stringify({ name: n, description: String(body.desc || '').slice(0, 300), private: !!body.priv, auto_init: !!body.readme }) }), j = await r.json();
+      if (r.ok) await bump('usage');
       return r.ok ? send(200, { n: j.full_name, b: j.default_branch, p: j.private }) : send(r.status, { error: (j.errors && j.errors[0] && j.errors[0].message) || j.message });
     }
     if (route === 'contents') {
