@@ -1,4 +1,5 @@
 window.I18N_ID={P:[
+['select zip & extract','pilih zip & ekstrak'],['remove the zip\'s top-level folder','hapus folder paling luar di zip'],['create a file','buat file'],['file name, e.g. script.js or src/app.js','nama file, mis. script.js atau src/app.js'],['paste your code or text here','tempel kode atau teks di sini'],['add to upload list','tambah ke daftar upload'],['search folders','cari folder'],['search files and folders','cari file dan folder'],['search results','hasil pencarian'],['no matches.','tidak ada hasil.'],['no matching folders.','tidak ada folder yang cocok.'],['select a repository first.','pilih repositori dulu.'],
 ['overview','ringkasan'],['upload files','upload file'],['upload folder','upload folder'],['repositories','repositori'],['upload history','riwayat upload'],['settings','pengaturan'],
 ['connect github','hubungkan github'],['link your github account to start uploading.','hubungkan akun github-mu untuk mulai mengunggah.'],
 ['your connection and upload activity at a glance.','koneksi dan aktivitas upload-mu sekilas pandang.'],['recent activity','aktivitas terbaru'],['view all','lihat semua'],['upload now','upload sekarang'],
