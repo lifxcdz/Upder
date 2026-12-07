@@ -7,7 +7,8 @@ const sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 const MAX=3*1024*1024,U={};
 const TOK=`<a class="btn" target="_blank" rel="noopener" href="https://github.com/settings/tokens/new?description=github%20upload%20manager&scopes=repo,delete_repo">create a token on github</a><p class="m" style="font-size:13px;margin:8px 0 12px">opens github with the right permissions already selected. copy the token, then paste it below.</p>`;
 const cpy=v=>`<button class="cpb" data-v="${esc(v)}" aria-label="Copy"><svg class="i"><use href="#cp"/></svg></button>`;
-let me={},repos=[],st={repo:S.repo,branch:'',dest:'',dirs:null};
+const SEL=LS('ghum_sel',{}),saveSel=()=>sv('ghum_sel',{repo:st.repo,branch:st.branch,dest:st.dest});
+let me={},repos=[],st=SEL.repo?{repo:SEL.repo,branch:SEL.branch||'',dest:SEL.dest||'',dirs:null}:{repo:S.repo,branch:'',dest:'',dirs:null};
 const fmt=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(2)+' MB';
 const toast=(m,e)=>{const t=$('#toast');t.textContent=m;t.className='show'+(e?' er':'');clearTimeout(toast.t);toast.t=setTimeout(()=>t.className='',3500)};
 let pend=0;const lb=()=>{const b=$('#lb');b.style.opacity=pend?1:0;b.style.width=pend?'70%':'100%';if(!pend)setTimeout(()=>{if(!pend)b.style.width='0'},350)};
@@ -86,11 +87,11 @@ class Up{
   this.f('.sum').textContent=`Finished: ${c('ok')} uploaded, ${c('fail')} failed, ${c('skip')} skipped${this.cancel?' (cancelled)':''}`;this.draw();toast(c('fail')?'Upload finished with errors':'Upload complete',!!c('fail'))}
 }
 
-async function loadRepos(){repos=(await api('repos')).repos;if(st.repo&&!repos.find(r=>r.n===st.repo))st.repo='';if(st.repo&&!st.branch)st.branch=repos.find(r=>r.n===st.repo).b}
+async function loadRepos(){repos=(await api('repos')).repos;if(st.repo&&!repos.find(r=>r.n===st.repo)){st.repo='';st.branch='';st.dest=''}if(st.repo&&!st.branch)st.branch=repos.find(r=>r.n===st.repo).b;saveSel()}
 async function branches(){const j=await api('branches?repo='+st.repo);if(!j.branches.includes(st.branch))st.branch=j.branches[0]||st.branch;$('#br').innerHTML=j.branches.map(b=>`<option ${b===st.branch?'selected':''}>${esc(b)}</option>`).join('')}
 async function tree(){$('#tr').innerHTML=skel(4);try{const j=await api(`tree?repo=${st.repo}&branch=${encodeURIComponent(st.branch)}`);st.dirs=j.dirs;st.files=j.files||[];st.tr=j.truncated}catch(e){st.dirs={};st.files=[];toast(e.message,1)}trR()}
-function rlR(){$('#rg').hidden=!st.repo;$('#fcard').hidden=!st.repo;$('#dz').hidden=!st.repo;const q=$('#rq').value.toLowerCase();$('#rl').innerHTML=repos.filter(r=>r.n.toLowerCase().includes(q)).slice(0,100).map(r=>`<button class="tn ${r.n===st.repo?'on':''}" data-n="${esc(r.n)}">${esc(r.n)}<small>${r.p?'private':'public'}</small></button>`).join('')||'<p class="m">No repositories found.</p>'}
-function trR(){const d=st.dirs||{},tq=$('#tq').value.trim().toLowerCase(),ks=Object.keys(d).filter(k=>!tq||k.toLowerCase().includes(tq)).sort((a,b)=>a.replace(/\//g,'\0')<b.replace(/\//g,'\0')?-1:1);
+function rlR(){saveSel();$('#rg').hidden=!st.repo;$('#fcard').hidden=!st.repo;$('#dz').hidden=!st.repo;const q=$('#rq').value.toLowerCase();$('#rl').innerHTML=repos.filter(r=>r.n.toLowerCase().includes(q)).slice(0,100).map(r=>`<button class="tn ${r.n===st.repo?'on':''}" data-n="${esc(r.n)}">${esc(r.n)}<small>${r.p?'private':'public'}</small></button>`).join('')||'<p class="m">No repositories found.</p>'}
+function trR(){saveSel();const d=st.dirs||{},tq=$('#tq').value.trim().toLowerCase(),ks=Object.keys(d).filter(k=>!tq||k.toLowerCase().includes(tq)).sort((a,b)=>a.replace(/\//g,'\0')<b.replace(/\//g,'\0')?-1:1);
  $('#tr').innerHTML=st.repo?(tq?'':`<button class="tn ${st.dest===''?'on':''}" data-p="">/ (root)</button>`)+ks.map(k=>`<button class="tn ${st.dest===k?'on':''}" style="padding-left:${12+(k.split('/').length-1)*16}px" data-p="${esc(k)}"><svg class="i"><use href="#fd"/></svg>${esc(k.split('/').pop())}<small>${d[k]} files</small></button>`).join('')+(tq&&!ks.length?'<p class="m">No matching folders.</p>':''):'<p class="m">Pick a repository first.</p>';
  $('#tn2').textContent=st.tr?'Large repository: folder list is partial. You can type a path below.':'';
  $('#dest').innerHTML=st.repo?`Upload target: <b>${esc(st.repo)}</b>${cpy(st.repo)} @ ${esc(st.branch)} / ${esc(st.dest||'(root)')}`:''}
@@ -107,7 +108,7 @@ function cn0(){$('#cnB').innerHTML=me.connected?`<div class="row l" style="gap:1
  const d=$('#dc');if(d)d.onclick=out;const p=$('#pb');if(p)p.onclick=()=>withBtn(p,async()=>{const t=$('#pat').value;try{await api('auth/pat',{token:t});$('#pat').value='';await init2();go('overview')}catch(e){toast(e.message,1)}})}
 const gb=()=>me.google||me.guser?`<div class="sep" style="margin:16px 0"></div>${me.guser?`<div class="row l" style="gap:10px"><img class="av" style="width:34px;height:34px" src="${esc(me.guser.pic)}" alt="" referrerpolicy="no-referrer"><span><b>${esc(me.guser.name)}</b><br><small class="m">signed in with google</small></span><button class="btn" id="gx">sign out</button></div>`:`<a class="btn" style="width:100%" href="/api/auth/google">continue with google</a><p class="m" style="font-size:13px;margin-top:8px">google sign-in is for your profile only. to upload files you still connect github.</p>`}`:'';
 function cn(){cn0();$('#cnB').insertAdjacentHTML('beforeend',gb());const x=$('#gx');if(x)x.onclick=async()=>{try{await api('auth/logout',{google:true});await init2();cn()}catch(e){toast(e.message,1)}}}
-async function out(){try{await api('auth/logout',{})}catch{}me={connected:false,oauth:me.oauth};repos=[];st={repo:'',branch:'',dest:'',dirs:null};S.repo='';sv('ghum_s',S);who();go('connect')}
+async function out(){try{await api('auth/logout',{})}catch{}me={connected:false,oauth:me.oauth};repos=[];st={repo:'',branch:'',dest:'',dirs:null};S.repo='';sv('ghum_s',S);saveSel();who();go('connect')}
 function se(){$('#sTh').value=S.theme;$('#sMs').value=S.msg;$('#sRp').innerHTML='<option value="">none</option>'+repos.map(r=>`<option ${r.n===S.repo?'selected':''}>${esc(r.n)}</option>`).join('');$('#sCn').textContent=me.connected?'Connected as @'+me.login:'Not connected';$('#sOut').hidden=!me.connected;$('#sLg').value=I18N.lang();$('#sPfw').hidden=!me.rate;$('#sPf').value=me.hidden?'0':'1'}
 function up(v){if(!U[v])U[v]=new Up($('#u-'+v),v);else{U[v].tgt()}}
 const V={overview:ov,repos:rp,history:hs,settings:se,connect:cn,files:()=>up('files'),folder:()=>up('folder')};
