@@ -115,11 +115,11 @@ module.exports = async (req, res) => {
     if (route === 'tree') {
       if (!okRepo(q.repo)) return send(400, { error: 'Bad repo' });
       const r = await gh(t, `/repos/${q.repo}/git/trees/${encodeURIComponent(q.branch || '')}?recursive=1`), j = await r.json();
-      if (r.status === 409) return send(200, { dirs: {}, truncated: false });
+      if (r.status === 409) return send(200, { dirs: {}, files: [], truncated: false });
       if (!r.ok) return send(r.status, { error: j.message });
       const d = {};
       for (const x of j.tree) { if (x.type === 'tree') d[x.path] = d[x.path] || 0; else { const i = x.path.lastIndexOf('/'); if (i > 0) { const k = x.path.slice(0, i); d[k] = (d[k] || 0) + 1; } } }
-      return send(200, { dirs: d, truncated: !!j.truncated });
+      return send(200, { dirs: d, files: j.tree.filter(x => x.type === 'blob').map(x => x.path).slice(0, 10000), truncated: !!j.truncated });
     }
     if (route === 'upload') {
       const { repo, branch, path, content, message, replace } = body;
