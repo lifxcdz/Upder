@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const { GITHUB_CLIENT_ID: CID, GITHUB_CLIENT_SECRET: CS, SESSION_SECRET: SS, APP_URL, GOOGLE_CLIENT_ID: GID, GOOGLE_CLIENT_SECRET: GS } = process.env;
-const { SMTP_USER, SMTP_PASS, RECAPTCHA_SITE_KEY: RSK, RECAPTCHA_SECRET: RSS } = process.env;
+const { RECAPTCHA_SITE_KEY: RSK, RECAPTCHA_SECRET: RSS } = process.env, SMTP_USER = (process.env.SMTP_USER || '').trim(), SMTP_PASS = (process.env.SMTP_PASS || '').replace(/\s+/g, '');
 const VMIN = Math.max(5, +process.env.VERIFY_MINUTES || 30), VON = !!(SMTP_USER && SMTP_PASS);
 const key = () => crypto.createHash('sha256').update(SS || '').digest();
 const enc = o => { const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', key(), iv); const d = Buffer.concat([c.update(JSON.stringify(o), 'utf8'), c.final()]); return Buffer.concat([iv, c.getAuthTag(), d]).toString('base64url'); };
@@ -111,7 +111,11 @@ module.exports = async (req, res) => {
       const o = ck.otp && dec(ck.otp); if (o && Date.now() - o.iat < 60000) return send(429, { error: 'Wait a minute before requesting another code' });
       if (RU) { const n = await rd('INCR', 'ghum:vs:' + gs2.id); if (n === 1) await rd('EXPIRE', 'ghum:vs:' + gs2.id, 3600); if (n > 5) return send(429, { error: 'Too many codes requested. Try again later.' }); await rd('DEL', 'ghum:vt:' + gs2.id); }
       const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0'), exp = Date.now() + 600000;
-      try { await mail(gs2.email, code); } catch { return send(502, { error: 'Could not send the email. Try again later.' }); }
+      try { await mail(gs2.email, code); } catch (e) {
+        console.error('verify/send mail error:', e && e.code, e && e.responseCode, e && e.message);
+        const c = e && e.code, m = String((e && e.message) || ''), why = c === 'MODULE_NOT_FOUND' ? 'nodemailer is not installed (check package.json and redeploy)' : c === 'EAUTH' || /535|Username and Password|Invalid login/i.test(m) ? 'Gmail rejected the login. Check SMTP_USER and use an App Password (2-step verification must be on)' : c === 'ETIMEDOUT' || c === 'ESOCKET' || c === 'ECONNECTION' ? 'could not reach Gmail, try again' : c === 'EENVELOPE' ? 'the recipient address was rejected' : m.slice(0, 120);
+        return send(502, { error: 'Could not send the email: ' + why });
+      }
       setCookie(res, 'otp', enc({ g: gs2.id, h: hm(code, gs2.id, exp), exp, iat: Date.now() }), 600);
       return send(200, { ok: true, email: mask(gs2.email) });
     }
