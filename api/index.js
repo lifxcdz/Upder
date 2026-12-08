@@ -32,19 +32,24 @@ const smtp = (to, subject, text, html) => new Promise((resolve, reject) => {
     }
   });
 });
-const mail = (to, code) => smtp(to, `Kode verifikasi PushFiles: ${code}`,
-  `Kode verifikasi kamu: ${code}\n\nMasukkan kode ini di website PushFiles untuk melanjutkan. Kode berlaku 10 menit.\nJangan bagikan kode ini ke siapa pun. Kalau kamu tidak merasa memintanya, abaikan saja email ini.`,
-  `<!doctype html><html lang="id"><body style="margin:0;padding:0;background:#eef2f7"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f7;padding:28px 12px"><tr><td align="center">
+const eh = x => String(x || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const mail = (to, code, who, base) => {
+  const name = eh((who && who.name) || 'kamu'), pic = who && /^https:\/\/[\w.-]+\.googleusercontent\.com\//.test(who.pic || '') ? eh(who.pic) : '', ini = eh((((who && who.name) || to)[0] || '?').toUpperCase());
+  const av = pic ? `<img src="${pic}" width="52" height="52" alt="" style="display:block;width:52px;height:52px;border-radius:50%;border:2px solid #bfdbfe">` : `<div style="width:52px;height:52px;border-radius:50%;background:#2563eb;color:#ffffff;font-size:22px;font-weight:700;line-height:52px;text-align:center">${ini}</div>`;
+  return smtp(to, `Kode verifikasi PushFiles: ${code}`,
+  `Halo, ${(who && who.name) || 'kamu'}!\n\nKode verifikasi kamu: ${code}\n\nMasukkan kode ini di website PushFiles untuk melanjutkan. Kode berlaku 10 menit.\nJangan bagikan kode ini ke siapa pun. Kalau kamu tidak merasa memintanya, abaikan saja email ini.`,
+  `<!doctype html><html lang="id"><body style="margin:0;padding:0;background:#eef2f7">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f7;padding:28px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:460px;background:#ffffff;border-radius:18px;overflow:hidden;font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif;box-shadow:0 6px 24px rgba(15,23,42,.08)">
-<tr><td style="background:#1d4ed8;padding:26px 28px;color:#ffffff">
-<div style="font-size:22px;font-weight:800;letter-spacing:.2px">PushFiles</div><div style="font-size:13px;opacity:.85;margin-top:2px">GitHub Upload Manager</div></td></tr>
-<tr><td style="padding:30px 28px 8px"><div style="font-size:20px;font-weight:700;color:#0f172a">Kode verifikasi kamu</div>
-<p style="margin:10px 0 0;font-size:15px;line-height:1.6;color:#475569">Masukkan kode di bawah ini di website untuk melanjutkan aksimu.</p></td></tr>
+<tr><td style="padding:0;background:#1e3a8a"><img src="${eh(base)}/email-banner.png" width="460" alt="PushFiles" style="display:block;width:100%;max-width:460px;height:auto;border:0"></td></tr>
+<tr><td style="padding:24px 28px 0"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="padding-right:14px">${av}</td><td><div style="font-size:17px;font-weight:700;color:#0f172a">Halo, ${name}!</div><div style="font-size:13px;color:#64748b;margin-top:2px">${eh(to)}</div></td></tr></table></td></tr>
+<tr><td style="padding:18px 28px 0"><div style="font-size:15px;line-height:1.6;color:#475569">Masukkan kode di bawah ini di website untuk melanjutkan aksimu.</div></td></tr>
 <tr><td align="center" style="padding:18px 28px"><div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:14px;padding:18px 10px;font-family:Consolas,Menlo,monospace;font-size:38px;font-weight:800;letter-spacing:12px;color:#1d4ed8;text-indent:12px">${code}</div>
 <div style="margin-top:12px;font-size:13px;color:#64748b">Berlaku selama <b>10 menit</b></div></td></tr>
 <tr><td style="padding:6px 28px 28px"><div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.55;color:#9a3412"><b>Jaga kerahasiaan kode ini.</b> Jangan bagikan ke siapa pun. Kalau kamu tidak merasa memintanya, abaikan saja email ini.</div></td></tr>
 <tr><td style="background:#f8fafc;border-top:1px solid #e2e8f0;padding:16px 28px;font-size:12px;color:#94a3b8;text-align:center">Email ini dikirim otomatis oleh PushFiles. Mohon tidak membalas.</td></tr>
 </table></td></tr></table></body></html>`);
+};
 const okRepo = r => /^[\w.-]+\/[\w.-]+$/.test(r || '');
 const RU = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL, RT = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
 let devC = { t: 0, v: null }, stC = { t: 0, v: null };
@@ -140,7 +145,7 @@ module.exports = async (req, res) => {
       const o = ck.otp && dec(ck.otp); if (o && Date.now() - o.iat < 60000) return send(429, { error: 'Wait a minute before requesting another code' });
       if (RU) { const n = await rd('INCR', 'ghum:vs:' + gs2.id); if (n === 1) await rd('EXPIRE', 'ghum:vs:' + gs2.id, 3600); if (n > 5) return send(429, { error: 'Too many codes requested. Try again later.' }); await rd('DEL', 'ghum:vt:' + gs2.id); }
       const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0'), exp = Date.now() + 600000;
-      try { await mail(gs2.email, code); } catch (e) {
+      try { await mail(gs2.email, code, gs2, base); } catch (e) {
         console.error('verify/send mail error:', e && e.code, e && e.responseCode, e && e.message);
         const c = e && e.code, m = String((e && e.message) || ''), why = c === 'EAUTH' || /535|Username and Password|Invalid login/i.test(m) ? 'Gmail rejected the login. Check SMTP_USER and use an App Password (2-step verification must be on)' : c === 'ETIMEDOUT' || c === 'ESOCKET' || c === 'ECONNECTION' ? 'could not reach Gmail, try again' : c === 'EENVELOPE' ? 'the recipient address was rejected' : m.slice(0, 120);
         return send(502, { error: 'Could not send the email: ' + why });
