@@ -18,20 +18,23 @@ const api=async(p,b)=>{pend++;lb();try{for(let i=0;;i++){const r=await fetch('/a
 let vP=null;
 function askVerify(){if(vP)return vP;return vP=new Promise(async res=>{const m=$('#vm'),c=$('#vc');let tm=0;
  const fin=ok=>{clearInterval(tm);m.hidden=true;vP=null;res(ok)};
- const view=(t,p,x)=>{c.innerHTML=`<b>${t}</b><p class="m">${p}</p>${x}<p class="er ve" id="ve" role="alert"></p><button class="btn" data-a="x">Cancel</button>`};
+ const view=(t,p,x)=>{c.innerHTML=`<div class="vic"><svg class="i"><use href="#sh"/></svg></div><b>${t}</b><p class="m">${p}</p>${x}<p class="er ve" id="ve" role="alert"></p><button class="btn" data-a="x">Cancel</button>`};
+ const bxs=()=>[...c.querySelectorAll('#vi input')],bxv=()=>bxs().map(x=>x.value).join(''),mark=()=>bxs().forEach(x=>x.classList.toggle('f',!!x.value));
  const ve=m=>{const e=$('#ve');if(e)e.textContent=m||''};
  let s;try{s=await api('verify/status')}catch(e){toast(e.message,1);return fin(false)}
  if(s.ok||!s.on)return fin(true);
  const title="Verify it's you";m.hidden=false;
  if(s.needGoogle){view(title,'For your security, sign in with Google. We will send a 6-digit code to your Google email address.',s.canGoogle?'<a class="btn pri" href="/api/auth/google">Continue with Google</a>':'<p class="m er">Google sign-in is not configured.</p>');}
  else view(title,`We will send a 6-digit code to your Google email:</p><p><b>${esc(s.email)}</b>`,'<button class="btn pri" data-a="s">Send code</button>');
- const codeV=email=>{view(title,`Enter the 6-digit code we sent to:</p><p><b>${esc(email)}</b>`,'<input id="vi" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000"><div class="row l"><button class="btn pri" data-a="v">Verify</button><button class="btn" data-a="s" id="vrs" disabled></button></div>');
-  let n=60;const tick=()=>{const b=$('#vrs');if(!b)return clearInterval(tm);if(n>0){b.disabled=true;b.textContent='Resend in '+n+'s';n--}else{b.disabled=false;b.textContent='Resend code';clearInterval(tm)}};clearInterval(tm);tick();tm=setInterval(tick,1000);const i=$('#vi');i.focus();i.onkeydown=e=>{if(e.key==='Enter')c.querySelector('[data-a=v]').click()}};
+ const codeV=email=>{view(title,`Enter the 6-digit code we sent to:</p><p><b>${esc(email)}</b>`,'<div class="otp" id="vi">'+'<input inputmode="numeric" autocomplete="off" aria-label="Digit">'.repeat(6).replace('autocomplete="off"','autocomplete="one-time-code"')+'</div><p class="m vh">The code is valid for 10 minutes.</p><div class="row l"><button class="btn pri" data-a="v">Verify</button><button class="btn" data-a="s" id="vrs" disabled></button></div>');
+  let n=60;const tick=()=>{const b=$('#vrs');if(!b)return clearInterval(tm);if(n>0){b.disabled=true;b.textContent='Resend in '+n+'s';n--}else{b.disabled=false;b.textContent='Resend code';clearInterval(tm)}};clearInterval(tm);tick();tm=setInterval(tick,1000);const bx=bxs(),go=()=>c.querySelector('[data-a=v]').click();
+  const fill=(i,s)=>{s=s.replace(/\D/g,'');if(!s){bx[i].value='';return mark()}for(let k=0;k<s.length&&i+k<6;k++)bx[i+k].value=s[k];bx[Math.min(i+s.length,5)].focus();mark();if(bxv().length===6)go()};
+  bx.forEach((x,i)=>{x.oninput=()=>fill(i,x.value);x.onfocus=()=>x.select();x.onkeydown=e=>{if(e.key==='Backspace'&&!x.value&&i>0){bx[i-1].value='';bx[i-1].focus();mark();e.preventDefault()}else if(e.key==='ArrowLeft'&&i>0)bx[i-1].focus();else if(e.key==='ArrowRight'&&i<5)bx[i+1].focus();else if(e.key==='Enter')go()}});bx[0].focus()};
  c.onclick=async e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const a=b.dataset.a;
   if(a==='x')return fin(false);
   if(a==='s')return withBtn(b,async()=>{ve('');try{const j=await api('verify/send',{});codeV(j.email)}catch(er){ve(er.message)}});
-  if(a==='v'){const v=$('#vi').value.replace(/\D/g,'');ve('');if(v.length!==6)return ve('Enter the 6-digit code');
-   return withBtn(b,async()=>{try{await api('verify/check',{code:v});toast('Verified');fin(true)}catch(er){ve(er.message);$('#vi').select()}})}}})}
+  if(a==='v'){const v=bxv();ve('');if(v.length!==6)return ve('Enter the 6-digit code');
+   return withBtn(b,async()=>{try{await api('verify/check',{code:v});toast('Verified');fin(true)}catch(er){ve(er.message);bxs().forEach(x=>x.value='');mark();const o=$('#vi');o.classList.remove('shake');void o.offsetWidth;o.classList.add('shake');bxs()[0].focus()}})}}})}
 const withBtn=async(b,f)=>{b.classList.add('ld');try{return await f()}finally{b.classList.remove('ld')}};
 const skel=()=>'<div class="ldw">'+'<div class="cl"><i><span class="cssload-loading cssload-one"></span><span class="cssload-loading cssload-two"></span><span class="cssload-loading-center"></span></i></div>'+'</div>';
 const b64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=()=>no(new Error('Cannot read file'));r.readAsDataURL(f)});
