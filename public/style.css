@@ -174,3 +174,8 @@ body.home{position:relative}.nav,.hero,.wrap,.foot{position:relative;z-index:1}
 .drop.off .hint::after{content:" Select a repository first.";color:var(--a)}
 .drop .row.l{margin-bottom:12px}.zr{margin:0 0 0}.zin{display:none}
 .nf .nn{margin-bottom:10px}.nf textarea{min-height:180px}
+
+.hv{padding:0;overflow:hidden}.hv video{display:block;width:100%;aspect-ratio:16/9;background:#000}
+.hw{list-style:none;counter-reset:s;display:grid;gap:14px;padding:0}.hw li{counter-increment:s;display:grid;grid-template-columns:32px 1fr;column-gap:12px}
+.hw li:before{content:counter(s);grid-row:1/3;width:28px;height:28px;border-radius:50%;background:var(--a);color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center}
+.hw li b{font-size:15px}.hw li span{color:var(--m);font-size:14px;line-height:1.55}
