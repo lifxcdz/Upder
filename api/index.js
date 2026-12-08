@@ -1,11 +1,21 @@
 const crypto = require('crypto');
 const { GITHUB_CLIENT_ID: CID, GITHUB_CLIENT_SECRET: CS, SESSION_SECRET: SS, APP_URL, GOOGLE_CLIENT_ID: GID, GOOGLE_CLIENT_SECRET: GS } = process.env;
+const { SMTP_USER, SMTP_PASS, RECAPTCHA_SITE_KEY: RSK, RECAPTCHA_SECRET: RSS } = process.env;
+const VMIN = Math.max(5, +process.env.VERIFY_MINUTES || 30), VON = !!(SMTP_USER && SMTP_PASS);
 const key = () => crypto.createHash('sha256').update(SS || '').digest();
 const enc = o => { const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', key(), iv); const d = Buffer.concat([c.update(JSON.stringify(o), 'utf8'), c.final()]); return Buffer.concat([iv, c.getAuthTag(), d]).toString('base64url'); };
 const dec = s => { try { const b = Buffer.from(s, 'base64url'), d = crypto.createDecipheriv('aes-256-gcm', key(), b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28)); return JSON.parse(Buffer.concat([d.update(b.subarray(28)), d.final()]).toString()); } catch { return null; } };
 const cookies = req => Object.fromEntries((req.headers.cookie || '').split(';').map(c => c.trim().split(/=(.*)/s).slice(0, 2)).filter(a => a[0]));
 const setCookie = (res, n, v, age) => res.setHeader('Set-Cookie', [].concat(res.getHeader('Set-Cookie') || [], `${n}=${v}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`));
 const gh = (t, p, o = {}) => fetch('https://api.github.com' + p, { ...o, headers: { Authorization: 'Bearer ' + t, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'github-upload-manager', ...(o.headers || {}) } });
+const hm = (...a) => crypto.createHmac('sha256', key()).update(a.join('|')).digest('hex');
+const mask = e => String(e).replace(/^(.).*(@.*)$/, '$1***$2');
+const mail = async (to, code) => {
+  const nm = require('nodemailer'), tr = nm.createTransport({ service: 'gmail', auth: { user: SMTP_USER, pass: SMTP_PASS } });
+  await tr.sendMail({ from: `GitHub Upload Manager <${SMTP_USER}>`, to, subject: `Your verification code: ${code}`,
+    text: `Your verification code is ${code}.\nIt expires in 10 minutes. If you did not request it, you can ignore this email.`,
+    html: `<div style="font-family:Arial,sans-serif;max-width:420px"><p>Your verification code is</p><p style="font-size:32px;font-weight:700;letter-spacing:6px;margin:8px 0">${code}</p><p style="color:#666">It expires in 10 minutes. If you did not request it, you can ignore this email.</p></div>` });
+};
 const okRepo = r => /^[\w.-]+\/[\w.-]+$/.test(r || '');
 const RU = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL, RT = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
 let devC = { t: 0, v: null }, stC = { t: 0, v: null };
@@ -43,7 +53,7 @@ module.exports = async (req, res) => {
     if (route === 'auth/google') {
       if (!GID || !GS) return send(400, { error: 'Google login not configured' });
       const st = crypto.randomBytes(16).toString('hex'); setCookie(res, 'st', st, 600);
-      return go(`https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(GID)}&redirect_uri=${encodeURIComponent(base + '/api/auth/google/callback')}&response_type=code&scope=${encodeURIComponent('openid profile')}&state=${st}&prompt=select_account`);
+      return go(`https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(GID)}&redirect_uri=${encodeURIComponent(base + '/api/auth/google/callback')}&response_type=code&scope=${encodeURIComponent('openid profile email')}&state=${st}&prompt=select_account`);
     }
     if (route === 'auth/google/callback') {
       if (!q.code || q.state !== ck.st) return go('/connect?err=1');
@@ -51,11 +61,11 @@ module.exports = async (req, res) => {
       const tj = await tr.json(); if (!tj.access_token) return go('/connect?err=1');
       const u = await (await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { Authorization: 'Bearer ' + tj.access_token } })).json();
       if (!u.sub) return go('/connect?err=1');
-      const g = { id: u.sub, name: u.name || 'google user', pic: u.picture || '' };
+      const g = { id: u.sub, name: u.name || 'google user', pic: u.picture || '', email: u.email && u.email_verified ? u.email : '' };
       setCookie(res, 'gid', enc(g), 2592000); await reg('g:' + g.id, { n: g.name, a: g.pic, p: 'google' }); await bump('logins', 'usage');
-      return go('/');
+      return go(ck.sid ? '/overview' : '/');
     }
-    if (route === 'auth/logout') { if (body.all || !body.google) setCookie(res, 'sid', '', 0); if (body.all || body.google) setCookie(res, 'gid', '', 0); return send(200, { ok: true }); }
+    if (route === 'auth/logout') { setCookie(res, 'vf', '', 0); setCookie(res, 'otp', '', 0); if (body.all || !body.google) setCookie(res, 'sid', '', 0); if (body.all || body.google) setCookie(res, 'gid', '', 0); return send(200, { ok: true }); }
     if (route === 'dev') {
       const u = process.env.DEV_GITHUB_LOGIN; if (!u || !/^[\w-]+$/.test(u)) return send(200, { on: false });
       if (Date.now() - devC.t > 3600000) {
@@ -83,7 +93,7 @@ module.exports = async (req, res) => {
     if (route === 'me') {
       let used = false, mine = 0, hidden = false; const gs = ck.gid && dec(ck.gid), pid = s ? 'gh:' + s.login : gs ? 'g:' + gs.id : null; if (pid && RU) hidden = (await rd('SISMEMBER', 'ghum:hidden', pid)) === 1;
       if (s && RU) { used = (await rd('SISMEMBER', 'ghum:used', s.login)) === 1; mine = +(await rd('HGET', 'ghum:ratings', s.login)) || 0; }
-      return send(200, { connected: !!s, login: s && s.login, avatar: s && s.avatar, oauth: !!(CID && CS), rate: !!RU, used, mine, google: !!(GID && GS), guser: gs ? { name: gs.name, pic: gs.pic } : null, hidden });
+      return send(200, { connected: !!s, login: s && s.login, avatar: s && s.avatar, oauth: !!(CID && CS), rate: !!RU, used, mine, google: !!(GID && GS), guser: gs ? { name: gs.name, pic: gs.pic } : null, hidden, rck: RSK || '' });
     }
     if (route === 'profile/visibility') {
       const gs = ck.gid && dec(ck.gid), id = s ? 'gh:' + s.login : gs ? 'g:' + gs.id : null; if (!id || !RU) return send(401, { error: 'Not signed in' });
@@ -92,7 +102,30 @@ module.exports = async (req, res) => {
       return send(200, { ok: true });
     }
     if (!s) return send(401, { error: 'Not connected' });
-    const t = s.t;
+    const t = s.t, gs2 = ck.gid && dec(ck.gid), vf = ck.vf && dec(ck.vf);
+    const vOk = !VON || !!(vf && vf.exp > Date.now() && gs2 && vf.g === gs2.id && vf.l === s.login);
+    if (route === 'verify/status') return send(200, { on: VON, ok: vOk, needGoogle: !(gs2 && gs2.email), canGoogle: !!(GID && GS), email: gs2 && gs2.email ? mask(gs2.email) : '' });
+    if (route === 'verify/send') {
+      if (!VON) return send(400, { error: 'Verification is not configured' });
+      if (!gs2 || !gs2.email) return send(403, { error: 'Sign in with Google first', needGoogle: true });
+      const o = ck.otp && dec(ck.otp); if (o && Date.now() - o.iat < 60000) return send(429, { error: 'Wait a minute before requesting another code' });
+      if (RU) { const n = await rd('INCR', 'ghum:vs:' + gs2.id); if (n === 1) await rd('EXPIRE', 'ghum:vs:' + gs2.id, 3600); if (n > 5) return send(429, { error: 'Too many codes requested. Try again later.' }); await rd('DEL', 'ghum:vt:' + gs2.id); }
+      const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0'), exp = Date.now() + 600000;
+      try { await mail(gs2.email, code); } catch { return send(502, { error: 'Could not send the email. Try again later.' }); }
+      setCookie(res, 'otp', enc({ g: gs2.id, h: hm(code, gs2.id, exp), exp, iat: Date.now() }), 600);
+      return send(200, { ok: true, email: mask(gs2.email) });
+    }
+    if (route === 'verify/check') {
+      const o = ck.otp && dec(ck.otp), code = String(body.code || '').replace(/\D/g, '');
+      if (!o || o.exp < Date.now() || !gs2 || o.g !== gs2.id) return send(400, { error: 'Code expired. Request a new one.' });
+      if (RU) { const n = await rd('INCR', 'ghum:vt:' + gs2.id); if (n === 1) await rd('EXPIRE', 'ghum:vt:' + gs2.id, 600); if (n > 5) return send(429, { error: 'Too many attempts. Request a new code.' }); }
+      const a = Buffer.from(hm(code, gs2.id, o.exp)), b = Buffer.from(o.h);
+      if (code.length !== 6 || a.length !== b.length || !crypto.timingSafeEqual(a, b)) return send(400, { error: 'Wrong code' });
+      if (RU) await rd('DEL', 'ghum:vt:' + gs2.id);
+      setCookie(res, 'otp', '', 0); setCookie(res, 'vf', enc({ g: gs2.id, l: s.login, exp: Date.now() + VMIN * 60000 }), VMIN * 60);
+      return send(200, { ok: true });
+    }
+    if (['upload', 'file/delete', 'repo/delete', 'repo/create'].includes(route) && !vOk) return send(403, { error: 'Verification required', verify: true });
     if (route === 'rate') {
       const n = Math.round(+body.stars); if (!(n >= 1 && n <= 5)) return send(400, { error: 'invalid rating' });
       if (!RU) return send(400, { error: 'rating not configured' });
@@ -151,6 +184,7 @@ module.exports = async (req, res) => {
     }
     if (route === 'repo/delete') {
       const rp = String(body.repo || ''); if (!okRepo(rp) || body.confirm !== rp) return send(400, { error: 'Confirmation does not match' });
+      if (RSS) { const cj = await (await fetch('https://www.google.com/recaptcha/api/siteverify', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ secret: RSS, response: String(body.captcha || '') }) })).json().catch(() => ({})); if (!cj.success) return send(400, { error: 'reCAPTCHA failed. Try again.', captcha: true }); }
       const r = await gh(t, '/repos/' + rp, { method: 'DELETE' });
       if (r.status === 204) { await bump('usage'); return send(200, { ok: true }); }
       const j = await r.json().catch(() => ({})); return send(r.status, { error: (j.message || 'Delete failed') + (r.status === 403 || r.status === 404 ? ' (token scopes: ' + (r.headers.get('x-oauth-scopes') || 'none') + '; needs delete_repo)' : '') });
