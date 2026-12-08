@@ -1,7 +1,7 @@
 const crypto = require('crypto'), tls = require('tls');
 const { GITHUB_CLIENT_ID: CID, GITHUB_CLIENT_SECRET: CS, SESSION_SECRET: SS, APP_URL, GOOGLE_CLIENT_ID: GID, GOOGLE_CLIENT_SECRET: GS } = process.env;
 const { RECAPTCHA_SITE_KEY: RSK, RECAPTCHA_SECRET: RSS } = process.env, SMTP_USER = (process.env.SMTP_USER || '').trim(), SMTP_PASS = (process.env.SMTP_PASS || '').replace(/\s+/g, '');
-const VMIN = Math.max(5, +process.env.VERIFY_MINUTES || 30), VON = !!(SMTP_USER && SMTP_PASS);
+const TDAYS = Math.max(1, +process.env.TRUST_DAYS || 7), VMIN = Math.max(5, +process.env.VERIFY_MINUTES || 30), VON = !!(SMTP_USER && SMTP_PASS);
 const key = () => crypto.createHash('sha256').update(SS || '').digest();
 const enc = o => { const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', key(), iv); const d = Buffer.concat([c.update(JSON.stringify(o), 'utf8'), c.final()]); return Buffer.concat([iv, c.getAuthTag(), d]).toString('base64url'); };
 const dec = s => { try { const b = Buffer.from(s, 'base64url'), d = crypto.createDecipheriv('aes-256-gcm', key(), b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28)); return JSON.parse(Buffer.concat([d.update(b.subarray(28)), d.final()]).toString()); } catch { return null; } };
@@ -160,7 +160,7 @@ module.exports = async (req, res) => {
       const a = Buffer.from(hm(code, gs2.id, o.exp)), b = Buffer.from(o.h);
       if (code.length !== 6 || a.length !== b.length || !crypto.timingSafeEqual(a, b)) return send(400, { error: 'Wrong code' });
       if (RU) await rd('DEL', 'ghum:vt:' + gs2.id);
-      setCookie(res, 'otp', '', 0); setCookie(res, 'vf', enc({ g: gs2.id, l: s.login, exp: Date.now() + VMIN * 60000 }), VMIN * 60);
+      setCookie(res, 'otp', '', 0); const mins = body.trust === true ? TDAYS * 1440 : VMIN; setCookie(res, 'vf', enc({ g: gs2.id, l: s.login, exp: Date.now() + mins * 60000 }), mins * 60);
       return send(200, { ok: true });
     }
     if (['upload', 'file/delete', 'repo/delete', 'repo/create'].includes(route) && !vOk) return send(403, { error: 'Verification required', verify: true });
