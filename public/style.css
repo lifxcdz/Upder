@@ -198,3 +198,11 @@ body.home{position:relative}.nav,.hero,.wrap,.foot{position:relative;z-index:1}
 #rc{margin:0 0 12px;min-height:78px}#rc[hidden]{display:none}
 
 .ve{min-height:0;font-size:14px;line-height:1.4}.ve:empty{display:none}
+
+.vic{width:48px;height:48px;border-radius:50%;background:rgba(59,130,246,.16);display:flex;align-items:center;justify-content:center;margin:0 auto 2px}.vic .i{width:26px;height:26px;fill:var(--a)}
+#vc{text-align:center}#vc>b:not(.x){font-size:18px}#vc .row.l{justify-content:center}
+.otp{display:flex;gap:8px;justify-content:center;margin:2px 0}
+#vc .otp input{flex:1;min-width:0;max-width:54px;height:58px;padding:0;margin:0;text-align:center;font-size:26px;font-weight:700;letter-spacing:0;border-radius:12px;caret-color:var(--a);transition:border-color .15s,box-shadow .15s,background .15s}
+#vc .otp input.f{border-color:var(--a);background:rgba(59,130,246,.1)}#vc .otp input:focus{border-color:var(--a);box-shadow:0 0 0 3px rgba(59,130,246,.3);outline:none}
+.otp.shake{animation:shk .35s}@keyframes shk{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
+.vh{font-size:13px}
