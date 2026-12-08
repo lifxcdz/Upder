@@ -137,7 +137,7 @@ const V={overview:ov,repos:rp,history:hs,settings:se,connect:cn,files:()=>up('fi
 function route(){let v=location.pathname.slice(1).replace(/\/$/,'');if(!V[v])v=location.hash.slice(1);if(!V[v])v='overview';if(!me.connected&&v!=='settings')v='connect';if(location.pathname!=='/'+v)history.replaceState(null,'','/'+v);
  $$('.view').forEach(e=>e.hidden=e.id!=='v-'+v);$$('#sb>a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='/'+v));document.body.classList.remove('open');V[v]();scrollTo(0,0)}
 const who=()=>$('#who').textContent=me.connected?'@'+me.login:'not connected';
-async function init2(){me=await api('me');who();if(me.connected)await loadRepos()}
+async function init2(){try{me=await api('me')}catch(e){if(/^Error 5\d\d$/.test(e.message)){location.replace('/500.html');return}throw e}who();if(me.connected)await loadRepos()}
 $('#mb').onclick=()=>document.body.classList.toggle('open');$('#ov').onclick=()=>document.body.classList.remove('open');
 $('#rq').oninput=rlR;$('#rl').onclick=e=>{const b=e.target.closest('.tn');if(b)pick(b.dataset.n)};
 $('#br').onchange=e=>{st.branch=e.target.value;st.dest='';tree();br2('')};
