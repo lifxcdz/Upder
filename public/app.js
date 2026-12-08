@@ -18,7 +18,8 @@ const api=async(p,b)=>{pend++;lb();try{for(let i=0;;i++){const r=await fetch('/a
 let vP=null;
 function askVerify(){if(vP)return vP;return vP=new Promise(async res=>{const m=$('#vm'),c=$('#vc');let tm=0;
  const fin=ok=>{clearInterval(tm);m.hidden=true;vP=null;res(ok)};
- const view=(t,p,x)=>{c.innerHTML=`<b>${t}</b><p class="m">${p}</p>${x}<button class="btn" data-a="x">Cancel</button>`};
+ const view=(t,p,x)=>{c.innerHTML=`<b>${t}</b><p class="m">${p}</p>${x}<p class="er ve" id="ve" role="alert"></p><button class="btn" data-a="x">Cancel</button>`};
+ const ve=m=>{const e=$('#ve');if(e)e.textContent=m||''};
  let s;try{s=await api('verify/status')}catch(e){toast(e.message,1);return fin(false)}
  if(s.ok||!s.on)return fin(true);
  const title="Verify it's you";m.hidden=false;
@@ -28,9 +29,9 @@ function askVerify(){if(vP)return vP;return vP=new Promise(async res=>{const m=$
   let n=60;const tick=()=>{const b=$('#vrs');if(!b)return clearInterval(tm);if(n>0){b.disabled=true;b.textContent='Resend in '+n+'s';n--}else{b.disabled=false;b.textContent='Resend code';clearInterval(tm)}};clearInterval(tm);tick();tm=setInterval(tick,1000);const i=$('#vi');i.focus();i.onkeydown=e=>{if(e.key==='Enter')c.querySelector('[data-a=v]').click()}};
  c.onclick=async e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const a=b.dataset.a;
   if(a==='x')return fin(false);
-  if(a==='s')return withBtn(b,async()=>{try{const j=await api('verify/send',{});codeV(j.email)}catch(er){toast(er.message,1)}});
-  if(a==='v'){const v=$('#vi').value.replace(/\D/g,'');if(v.length!==6)return toast('Enter the 6-digit code',1);
-   return withBtn(b,async()=>{try{await api('verify/check',{code:v});toast('Verified');fin(true)}catch(er){toast(er.message,1);$('#vi').select()}})}}})}
+  if(a==='s')return withBtn(b,async()=>{ve('');try{const j=await api('verify/send',{});codeV(j.email)}catch(er){ve(er.message)}});
+  if(a==='v'){const v=$('#vi').value.replace(/\D/g,'');ve('');if(v.length!==6)return ve('Enter the 6-digit code');
+   return withBtn(b,async()=>{try{await api('verify/check',{code:v});toast('Verified');fin(true)}catch(er){ve(er.message);$('#vi').select()}})}}})}
 const withBtn=async(b,f)=>{b.classList.add('ld');try{return await f()}finally{b.classList.remove('ld')}};
 const skel=()=>'<div class="ldw">'+'<div class="cl"><i><span class="cssload-loading cssload-one"></span><span class="cssload-loading cssload-two"></span><span class="cssload-loading-center"></span></i></div>'+'</div>';
 const b64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=()=>no(new Error('Cannot read file'));r.readAsDataURL(f)});
