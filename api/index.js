@@ -1,4 +1,4 @@
-const crypto = require('crypto');
+const crypto = require('crypto'), tls = require('tls');
 const { GITHUB_CLIENT_ID: CID, GITHUB_CLIENT_SECRET: CS, SESSION_SECRET: SS, APP_URL, GOOGLE_CLIENT_ID: GID, GOOGLE_CLIENT_SECRET: GS } = process.env;
 const { RECAPTCHA_SITE_KEY: RSK, RECAPTCHA_SECRET: RSS } = process.env, SMTP_USER = (process.env.SMTP_USER || '').trim(), SMTP_PASS = (process.env.SMTP_PASS || '').replace(/\s+/g, '');
 const VMIN = Math.max(5, +process.env.VERIFY_MINUTES || 30), VON = !!(SMTP_USER && SMTP_PASS);
@@ -10,12 +10,42 @@ const setCookie = (res, n, v, age) => res.setHeader('Set-Cookie', [].concat(res.
 const gh = (t, p, o = {}) => fetch('https://api.github.com' + p, { ...o, headers: { Authorization: 'Bearer ' + t, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'github-upload-manager', ...(o.headers || {}) } });
 const hm = (...a) => crypto.createHmac('sha256', key()).update(a.join('|')).digest('hex');
 const mask = e => String(e).replace(/^(.).*(@.*)$/, '$1***$2');
-const mail = async (to, code) => {
-  const nm = require('nodemailer'), tr = nm.createTransport({ service: 'gmail', auth: { user: SMTP_USER, pass: SMTP_PASS } });
-  await tr.sendMail({ from: `GitHub Upload Manager <${SMTP_USER}>`, to, subject: `Your verification code: ${code}`,
-    text: `Your verification code is ${code}.\nIt expires in 10 minutes. If you did not request it, you can ignore this email.`,
-    html: `<div style="font-family:Arial,sans-serif;max-width:420px"><p>Your verification code is</p><p style="font-size:32px;font-weight:700;letter-spacing:6px;margin:8px 0">${code}</p><p style="color:#666">It expires in 10 minutes. If you did not request it, you can ignore this email.</p></div>` });
-};
+const smtp = (to, subject, text, html) => new Promise((resolve, reject) => {
+  const host = process.env.SMTP_HOST || 'smtp.gmail.com', port = +process.env.SMTP_PORT || 465;
+  if (/[\r\n<>]/.test(to)) return reject(Object.assign(new Error('bad recipient'), { code: 'EENVELOPE' }));
+  const sock = tls.connect({ host, port, servername: host }), b64 = x => Buffer.from(x).toString('base64'), wrap = x => b64(x).match(/.{1,76}/g).join('\r\n'), bd = 'b' + crypto.randomBytes(8).toString('hex');
+  let buf = '', step = 0, done = false;
+  const fail = (m, code) => { if (done) return; done = true; sock.destroy(); reject(Object.assign(new Error(m), { code })); };
+  const msg = [`From: =?UTF-8?B?${Buffer.from('PushFiles').toString('base64')}?= <${SMTP_USER}>`, `To: ${to}`, `Subject: =?UTF-8?B?${Buffer.from(subject).toString('base64')}?=`, 'MIME-Version: 1.0', 'Date: ' + new Date().toUTCString(), `Message-ID: <${crypto.randomBytes(8).toString('hex')}@pushfiles>`, `Content-Type: multipart/alternative; boundary="${bd}"`, '',
+    `--${bd}`, 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64', '', wrap(text), `--${bd}`, 'Content-Type: text/html; charset=utf-8', 'Content-Transfer-Encoding: base64', '', wrap(html), `--${bd}--`].join('\r\n');
+  const plan = [[220, 'EHLO pushfiles'], [250, 'AUTH LOGIN'], [334, b64(SMTP_USER)], [334, b64(SMTP_PASS)], [235, `MAIL FROM:<${SMTP_USER}>`], [250, `RCPT TO:<${to}>`], [250, 'DATA'], [354, msg + '\r\n.'], [250, 'QUIT']];
+  sock.setTimeout(15000, () => fail('timeout', 'ETIMEDOUT'));
+  sock.on('error', e => fail(e.message, 'ECONNECTION'));
+  sock.on('data', d => {
+    buf += d; let m;
+    while ((m = /^(?:\d{3}-[^\n]*\r?\n)*(\d{3}) [^\n]*\r?\n/.exec(buf))) {
+      buf = buf.slice(m[0].length); const code = +m[1];
+      if (step >= plan.length) return;
+      if (code !== plan[step][0]) return fail(m[0].trim().slice(0, 120), step === 4 || code === 535 ? 'EAUTH' : step === 5 ? 'EENVELOPE' : 'ESMTP');
+      sock.write(plan[step][1] + '\r\n'); step++;
+      if (step === plan.length) { done = true; sock.end(); return resolve(); }
+    }
+  });
+});
+const mail = (to, code) => smtp(to, `${code} adalah kode verifikasi PushFiles`,
+  `Kode verifikasi kamu: ${code}\n\nMasukkan kode ini di website PushFiles untuk melanjutkan. Kode berlaku 10 menit.\nJangan bagikan kode ini ke siapa pun. Kalau kamu tidak merasa memintanya, abaikan saja email ini.`,
+  `<!doctype html><html lang="id"><body style="margin:0;padding:0;background:#eef2f7"><div style="display:none;max-height:0;overflow:hidden;opacity:0">Kode verifikasi kamu: ${code}. Berlaku 10 menit.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f7;padding:28px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:460px;background:#ffffff;border-radius:18px;overflow:hidden;font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif;box-shadow:0 6px 24px rgba(15,23,42,.08)">
+<tr><td style="background:#1d4ed8;background-image:linear-gradient(135deg,#1e3a8a,#3b82f6);padding:26px 28px;color:#ffffff">
+<div style="font-size:22px;font-weight:800;letter-spacing:.2px">PushFiles</div><div style="font-size:13px;opacity:.85;margin-top:2px">GitHub Upload Manager</div></td></tr>
+<tr><td style="padding:30px 28px 8px"><div style="font-size:20px;font-weight:700;color:#0f172a">Kode verifikasi kamu</div>
+<p style="margin:10px 0 0;font-size:15px;line-height:1.6;color:#475569">Masukkan kode di bawah ini di website untuk melanjutkan aksimu.</p></td></tr>
+<tr><td align="center" style="padding:18px 28px"><div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:14px;padding:18px 10px;font-family:Consolas,Menlo,monospace;font-size:38px;font-weight:800;letter-spacing:12px;color:#1d4ed8;text-indent:12px">${code}</div>
+<div style="margin-top:12px;font-size:13px;color:#64748b">Berlaku selama <b>10 menit</b></div></td></tr>
+<tr><td style="padding:6px 28px 28px"><div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.55;color:#9a3412"><b>Jaga kerahasiaan kode ini.</b> Jangan bagikan ke siapa pun. Kalau kamu tidak merasa memintanya, abaikan saja email ini.</div></td></tr>
+<tr><td style="background:#f8fafc;border-top:1px solid #e2e8f0;padding:16px 28px;font-size:12px;color:#94a3b8;text-align:center">Email ini dikirim otomatis oleh PushFiles. Mohon tidak membalas.</td></tr>
+</table></td></tr></table></body></html>`);
 const okRepo = r => /^[\w.-]+\/[\w.-]+$/.test(r || '');
 const RU = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL, RT = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
 let devC = { t: 0, v: null }, stC = { t: 0, v: null };
@@ -113,7 +143,7 @@ module.exports = async (req, res) => {
       const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0'), exp = Date.now() + 600000;
       try { await mail(gs2.email, code); } catch (e) {
         console.error('verify/send mail error:', e && e.code, e && e.responseCode, e && e.message);
-        const c = e && e.code, m = String((e && e.message) || ''), why = c === 'MODULE_NOT_FOUND' ? 'nodemailer is not installed (check package.json and redeploy)' : c === 'EAUTH' || /535|Username and Password|Invalid login/i.test(m) ? 'Gmail rejected the login. Check SMTP_USER and use an App Password (2-step verification must be on)' : c === 'ETIMEDOUT' || c === 'ESOCKET' || c === 'ECONNECTION' ? 'could not reach Gmail, try again' : c === 'EENVELOPE' ? 'the recipient address was rejected' : m.slice(0, 120);
+        const c = e && e.code, m = String((e && e.message) || ''), why = c === 'EAUTH' || /535|Username and Password|Invalid login/i.test(m) ? 'Gmail rejected the login. Check SMTP_USER and use an App Password (2-step verification must be on)' : c === 'ETIMEDOUT' || c === 'ESOCKET' || c === 'ECONNECTION' ? 'could not reach Gmail, try again' : c === 'EENVELOPE' ? 'the recipient address was rejected' : m.slice(0, 120);
         return send(502, { error: 'Could not send the email: ' + why });
       }
       setCookie(res, 'otp', enc({ g: gs2.id, h: hm(code, gs2.id, exp), exp, iat: Date.now() }), 600);
