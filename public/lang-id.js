@@ -1,4 +1,5 @@
 window.I18N_ID={P:[
+['trust this device for 7 days','percayai perangkat ini selama 7 hari'],
 ['page not found','halaman tidak ditemukan'],['the page you are looking for doesn\'t exist or has been moved.','halaman yang kamu cari tidak ada atau sudah dipindahkan.'],['back to home','kembali ke beranda'],['open dashboard','buka dashboard'],['something went wrong','terjadi kesalahan'],['the server had a problem. please try again in a moment.','server sedang bermasalah. coba lagi sebentar lagi.'],['try again','coba lagi'],
 ['the code is valid for 10 minutes.','kode berlaku selama 10 menit.'],
 ['we will send a 6-digit code to your google email:','kami akan mengirim kode 6 digit ke email google-mu:'],['enter the 6-digit code we sent to:','masukkan kode 6 digit yang kami kirim ke:'],
