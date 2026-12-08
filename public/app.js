@@ -111,8 +111,8 @@ function cn(){cn0();$('#cnB').insertAdjacentHTML('beforeend',gb());const x=$('#g
 async function out(){try{await api('auth/logout',{})}catch{}me={connected:false,oauth:me.oauth};repos=[];st={repo:'',branch:'',dest:'',dirs:null};S.repo='';sv('ghum_s',S);saveSel();who();go('connect')}
 function se(){$('#sTh').value=S.theme;$('#sMs').value=S.msg;$('#sRp').innerHTML='<option value="">none</option>'+repos.map(r=>`<option ${r.n===S.repo?'selected':''}>${esc(r.n)}</option>`).join('');$('#sCn').textContent=me.connected?'Connected as @'+me.login:'Not connected';$('#sOut').hidden=!me.connected;$('#sLg').value=I18N.lang();$('#sPfw').hidden=!me.rate;$('#sPf').value=me.hidden?'0':'1'}
 function up(v){if(!U[v])U[v]=new Up($('#u-'+v),v);else{U[v].tgt()}}
-const V={overview:ov,repos:rp,history:hs,settings:se,connect:cn,files:()=>up('files'),folder:()=>up('folder')};
-function route(){let v=location.pathname.slice(1).replace(/\/$/,'');if(!V[v])v=location.hash.slice(1);if(!V[v])v='overview';if(!me.connected&&v!=='settings')v='connect';if(location.pathname!=='/'+v)history.replaceState(null,'','/'+v);
+const V={how:()=>{const v=$('#v-how video');if(v)v.pause()},overview:ov,repos:rp,history:hs,settings:se,connect:cn,files:()=>up('files'),folder:()=>up('folder')};
+function route(){let v=location.pathname.slice(1).replace(/\/$/,'');if(!V[v])v=location.hash.slice(1);if(!V[v])v='overview';if(!me.connected&&v!=='settings'&&v!=='how')v='connect';if(location.pathname!=='/'+v)history.replaceState(null,'','/'+v);
  $$('.view').forEach(e=>e.hidden=e.id!=='v-'+v);$$('#sb>a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='/'+v));document.body.classList.remove('open');V[v]();scrollTo(0,0)}
 const who=()=>$('#who').textContent=me.connected?'@'+me.login:'not connected';
 async function init2(){me=await api('me');who();if(me.connected)await loadRepos()}
