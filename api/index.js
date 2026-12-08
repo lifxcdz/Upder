@@ -163,7 +163,7 @@ module.exports = async (req, res) => {
       setCookie(res, 'otp', '', 0); const mins = body.trust === true ? TDAYS * 1440 : VMIN; setCookie(res, 'vf', enc({ g: gs2.id, l: s.login, exp: Date.now() + mins * 60000 }), mins * 60);
       return send(200, { ok: true });
     }
-    if (['upload', 'file/delete', 'repo/delete', 'repo/create'].includes(route) && !vOk) return send(403, { error: 'Verification required', verify: true });
+    if (['upload', 'batch/blob', 'batch/commit', 'file/delete', 'repo/delete', 'repo/create'].includes(route) && !vOk) return send(403, { error: 'Verification required', verify: true });
     if (route === 'rate') {
       const n = Math.round(+body.stars); if (!(n >= 1 && n <= 5)) return send(400, { error: 'invalid rating' });
       if (!RU) return send(400, { error: 'rating not configured' });
@@ -192,6 +192,48 @@ module.exports = async (req, res) => {
       for (const x of j.tree) { if (x.type === 'tree') d[x.path] = d[x.path] || 0; else { const i = x.path.lastIndexOf('/'); if (i > 0) { const k = x.path.slice(0, i); d[k] = (d[k] || 0) + 1; } } }
       return send(200, { dirs: d, files: j.tree.filter(x => x.type === 'blob').map(x => x.path).slice(0, 10000), truncated: !!j.truncated });
     }
+    if (route === 'batch/check') {
+      const { repo, branch, paths } = body;
+      if (!okRepo(repo) || !branch || !Array.isArray(paths) || paths.length > 1000) return send(400, { error: 'Invalid request' });
+      const r = await gh(t, `/repos/${repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`), j = await r.json();
+      if (r.status === 409) return send(200, { empty: true, exists: [] });
+      if (!r.ok) return send(r.status, { error: j.message });
+      if (j.truncated) return send(200, { truncated: true, exists: [] });
+      const have = new Set(j.tree.filter(x => x.type === 'blob').map(x => x.path));
+      return send(200, { exists: paths.filter(p => have.has(p)) });
+    }
+    if (route === 'batch/blob') {
+      const { repo, content } = body;
+      if (!okRepo(repo) || typeof content !== 'string') return send(400, { error: 'Invalid request' });
+      const r = await gh(t, `/repos/${repo}/git/blobs`, { method: 'POST', body: JSON.stringify({ content, encoding: 'base64' }) }), j = await r.json();
+      return r.ok ? send(200, { sha: j.sha }) : send(r.status, { error: j.message });
+    }
+    if (route === 'batch/commit') {
+      const { repo, branch, message, files } = body;
+      if (!okRepo(repo) || !branch || !Array.isArray(files) || !files.length || files.length > 1000 || files.some(f => !safe(f.path) || !/^[0-9a-f]{40}$/.test(f.sha || ''))) return send(400, { error: 'Invalid request' });
+      const rf = await gh(t, `/repos/${repo}/git/ref/heads/${ep(branch)}`), jf = await rf.json();
+      if (!rf.ok) return send(rf.status, { error: jf.message });
+      const cm = await gh(t, `/repos/${repo}/git/commits/${jf.object.sha}`), jc = await cm.json();
+      if (!cm.ok) return send(cm.status, { error: jc.message });
+      const tr = await gh(t, `/repos/${repo}/git/trees`, { method: 'POST', body: JSON.stringify({ base_tree: jc.tree.sha, tree: files.map(f => ({ path: f.path, mode: '100644', type: 'blob', sha: f.sha })) }) }), jt = await tr.json();
+      if (!tr.ok) return send(tr.status, { error: jt.message });
+      const nc = await gh(t, `/repos/${repo}/git/commits`, { method: 'POST', body: JSON.stringify({ message: String(message || 'Upload files').slice(0, 2000), tree: jt.sha, parents: [jf.object.sha] }) }), jn = await nc.json();
+      if (!nc.ok) return send(nc.status, { error: jn.message });
+      const up = await gh(t, `/repos/${repo}/git/refs/heads/${ep(branch)}`, { method: 'PATCH', body: JSON.stringify({ sha: jn.sha }) }), ju = await up.json();
+      if (!up.ok) return send(up.status, { error: ju.message });
+      await rd('SADD', 'ghum:used', s.login); await bump('uploads', 'usage');
+      return send(200, { ok: true, url: jn.html_url, sha: jn.sha, count: files.length });
+    }
+    if (route === 'deploy') {
+      if (!okRepo(q.repo) || !/^[0-9a-f]{7,40}$/.test(q.sha || '')) return send(400, { error: 'Invalid request' });
+      const [a, b, c] = await Promise.all([gh(t, `/repos/${q.repo}/commits/${q.sha}/status`), gh(t, `/repos/${q.repo}/commits/${q.sha}/check-runs`), gh(t, `/repos/${q.repo}/pages`)]);
+      const sj = a.ok ? await a.json() : {}, cj = b.ok ? await b.json() : {}, pj = c.ok ? await c.json() : null;
+      const items = [];
+      for (const x of sj.statuses || []) items.push({ n: x.context, s: x.state === 'success' ? 'ok' : x.state === 'pending' ? 'run' : 'fail', u: x.target_url });
+      for (const x of cj.check_runs || []) items.push({ n: x.name, s: x.status !== 'completed' ? 'run' : ['success', 'neutral', 'skipped'].includes(x.conclusion) ? 'ok' : 'fail', u: x.html_url });
+      let st = 'none'; if (items.length) st = items.some(i => i.s === 'run') ? 'run' : items.some(i => i.s === 'fail') ? 'fail' : 'ok';
+      return send(200, { state: st, items: items.slice(0, 6), pages: pj && pj.html_url ? pj.html_url : null });
+    }
     if (route === 'upload') {
       const { repo, branch, path, content, message, replace } = body;
       if (!okRepo(repo) || !branch || typeof content !== 'string' || !path || path.split('/').some(x => !x || x === '..')) return send(400, { error: 'Invalid request' });
@@ -201,7 +243,7 @@ module.exports = async (req, res) => {
       else if (g.status !== 404) return send(g.status, { error: (await g.json()).message });
       const p = await gh(t, u, { method: 'PUT', body: JSON.stringify({ message: message || 'Upload ' + path, content, branch, sha }) }), j = await p.json();
       if (p.ok) { await rd('SADD', 'ghum:used', s.login); await bump('uploads', 'usage'); }
-      return p.ok ? send(200, { ok: true, url: j.commit.html_url }) : send(p.status, { error: j.message });
+      return p.ok ? send(200, { ok: true, url: j.commit.html_url, sha: j.commit.sha }) : send(p.status, { error: j.message });
     }
     if (route === 'file/get') {
       if (!okRepo(q.repo) || !safe(q.path)) return send(400, { error: 'Invalid request' });
