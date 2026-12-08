@@ -16,7 +16,7 @@ const smtp = (to, subject, text, html) => new Promise((resolve, reject) => {
   const sock = tls.connect({ host, port, servername: host }), b64 = x => Buffer.from(x).toString('base64'), wrap = x => b64(x).match(/.{1,76}/g).join('\r\n'), bd = 'b' + crypto.randomBytes(8).toString('hex');
   let buf = '', step = 0, done = false;
   const fail = (m, code) => { if (done) return; done = true; sock.destroy(); reject(Object.assign(new Error(m), { code })); };
-  const msg = [`From: =?UTF-8?B?${Buffer.from('PushFiles').toString('base64')}?= <${SMTP_USER}>`, `To: ${to}`, `Subject: =?UTF-8?B?${Buffer.from(subject).toString('base64')}?=`, 'MIME-Version: 1.0', 'Date: ' + new Date().toUTCString(), `Message-ID: <${crypto.randomBytes(8).toString('hex')}@pushfiles>`, `Content-Type: multipart/alternative; boundary="${bd}"`, '',
+  const msg = [`From: =?UTF-8?B?${Buffer.from('PushFiles').toString('base64')}?= <${SMTP_USER}>`, `To: ${to}`, `Subject: =?UTF-8?B?${Buffer.from(subject).toString('base64')}?=`, 'MIME-Version: 1.0', 'Date: ' + new Date().toUTCString(), `Message-ID: <${crypto.randomBytes(12).toString('hex')}@${SMTP_USER.split('@')[1] || 'gmail.com'}>`, 'Auto-Submitted: auto-generated', 'X-Auto-Response-Suppress: All', `Reply-To: ${SMTP_USER}`, `Content-Type: multipart/alternative; boundary="${bd}"`, '',
     `--${bd}`, 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64', '', wrap(text), `--${bd}`, 'Content-Type: text/html; charset=utf-8', 'Content-Transfer-Encoding: base64', '', wrap(html), `--${bd}--`].join('\r\n');
   const plan = [[220, 'EHLO pushfiles'], [250, 'AUTH LOGIN'], [334, b64(SMTP_USER)], [334, b64(SMTP_PASS)], [235, `MAIL FROM:<${SMTP_USER}>`], [250, `RCPT TO:<${to}>`], [250, 'DATA'], [354, msg + '\r\n.'], [250, 'QUIT']];
   sock.setTimeout(15000, () => fail('timeout', 'ETIMEDOUT'));
@@ -32,12 +32,11 @@ const smtp = (to, subject, text, html) => new Promise((resolve, reject) => {
     }
   });
 });
-const mail = (to, code) => smtp(to, `${code} adalah kode verifikasi PushFiles`,
+const mail = (to, code) => smtp(to, `Kode verifikasi PushFiles: ${code}`,
   `Kode verifikasi kamu: ${code}\n\nMasukkan kode ini di website PushFiles untuk melanjutkan. Kode berlaku 10 menit.\nJangan bagikan kode ini ke siapa pun. Kalau kamu tidak merasa memintanya, abaikan saja email ini.`,
-  `<!doctype html><html lang="id"><body style="margin:0;padding:0;background:#eef2f7"><div style="display:none;max-height:0;overflow:hidden;opacity:0">Kode verifikasi kamu: ${code}. Berlaku 10 menit.</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f7;padding:28px 12px"><tr><td align="center">
+  `<!doctype html><html lang="id"><body style="margin:0;padding:0;background:#eef2f7"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f7;padding:28px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:460px;background:#ffffff;border-radius:18px;overflow:hidden;font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif;box-shadow:0 6px 24px rgba(15,23,42,.08)">
-<tr><td style="background:#1d4ed8;background-image:linear-gradient(135deg,#1e3a8a,#3b82f6);padding:26px 28px;color:#ffffff">
+<tr><td style="background:#1d4ed8;padding:26px 28px;color:#ffffff">
 <div style="font-size:22px;font-weight:800;letter-spacing:.2px">PushFiles</div><div style="font-size:13px;opacity:.85;margin-top:2px">GitHub Upload Manager</div></td></tr>
 <tr><td style="padding:30px 28px 8px"><div style="font-size:20px;font-weight:700;color:#0f172a">Kode verifikasi kamu</div>
 <p style="margin:10px 0 0;font-size:15px;line-height:1.6;color:#475569">Masukkan kode di bawah ini di website untuk melanjutkan aksimu.</p></td></tr>
