@@ -10,7 +10,7 @@ const cpy=v=>`<button class="cpb" data-v="${esc(v)}" aria-label="Copy"><svg clas
 const SEL=LS('ghum_sel',{}),saveSel=()=>sv('ghum_sel',{repo:st.repo,branch:st.branch,dest:st.dest});
 let me={},repos=[],st=SEL.repo?{repo:SEL.repo,branch:SEL.branch||'',dest:SEL.dest||'',dirs:null}:{repo:S.repo,branch:'',dest:'',dirs:null};
 const fmt=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(2)+' MB';
-const toast=(m,e)=>{const t=$('#toast');t.textContent=m;t.className='show'+(e?' er':'');clearTimeout(toast.t);toast.t=setTimeout(()=>t.className='',3500)};
+const toast=(m,e)=>{const t=$('#toast');t.firstElementChild.textContent=m;t.className='show'+(e?' er':'');clearTimeout(toast.t);toast.t=setTimeout(()=>t.className='',3500)};
 let pend=0;const lb=()=>{const b=$('#lb');b.style.opacity=pend?1:0;b.style.width=pend?'70%':'100%';if(!pend)setTimeout(()=>{if(!pend)b.style.width='0'},350)};
 const api=async(p,b)=>{pend++;lb();try{for(let i=0;;i++){const r=await fetch('/api/'+p,b?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)}:{});const j=await r.json().catch(()=>({}));
  if(r.status===403&&j.verify&&i<1){pend--;lb();const ok=await askVerify();pend++;lb();if(ok)continue;throw new Error('Verification cancelled')}
@@ -133,11 +133,8 @@ function cn(){cn0();$('#cnB').insertAdjacentHTML('beforeend',gb());const x=$('#g
 async function out(){try{await api('auth/logout',{})}catch{}me={connected:false,oauth:me.oauth};repos=[];st={repo:'',branch:'',dest:'',dirs:null};S.repo='';sv('ghum_s',S);saveSel();who();go('connect')}
 function se(){$('#sTh').value=S.theme;$('#sMs').value=S.msg;$('#sRp').innerHTML='<option value="">none</option>'+repos.map(r=>`<option ${r.n===S.repo?'selected':''}>${esc(r.n)}</option>`).join('');$('#sCn').textContent=me.connected?'Connected as @'+me.login:'Not connected';$('#sOut').hidden=!me.connected;$('#sLg').value=I18N.lang();$('#sPfw').hidden=!me.rate;$('#sPf').value=me.hidden?'0':'1'}
 function up(v){if(!U[v])U[v]=new Up($('#u-'+v),v);else{U[v].tgt()}}
-(()=>{const w=$('.vp'),v=w.querySelector('video'),t=()=>v.paused?v.play().catch(()=>{}):v.pause();
- v.onclick=t;w.querySelector('.vbig').onclick=t;['play','pause','ended'].forEach(e=>v.addEventListener(e,()=>w.classList.toggle('pl',!v.paused)));
- addEventListener('keydown',e=>{if(e.code==='Space'&&!$('#v-how').hidden&&!(e.target.closest&&e.target.closest('input,textarea,button,select'))){e.preventDefault();t()}})})();
-const V={how:()=>{const v=$('#v-how video');if(v)v.pause()},overview:ov,repos:rp,history:hs,settings:se,connect:cn,files:()=>up('files'),folder:()=>up('folder')};
-function route(){let v=location.pathname.slice(1).replace(/\/$/,'');if(!V[v])v=location.hash.slice(1);if(!V[v])v='overview';if(!me.connected&&v!=='settings'&&v!=='how')v='connect';if(location.pathname!=='/'+v)history.replaceState(null,'','/'+v);
+const V={overview:ov,repos:rp,history:hs,settings:se,connect:cn,files:()=>up('files'),folder:()=>up('folder')};
+function route(){let v=location.pathname.slice(1).replace(/\/$/,'');if(!V[v])v=location.hash.slice(1);if(!V[v])v='overview';if(!me.connected&&v!=='settings')v='connect';if(location.pathname!=='/'+v)history.replaceState(null,'','/'+v);
  $$('.view').forEach(e=>e.hidden=e.id!=='v-'+v);$$('#sb>a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='/'+v));document.body.classList.remove('open');V[v]();scrollTo(0,0)}
 const who=()=>$('#who').textContent=me.connected?'@'+me.login:'not connected';
 async function init2(){me=await api('me');who();if(me.connected)await loadRepos()}
