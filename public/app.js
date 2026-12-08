@@ -76,7 +76,7 @@ class Up{
   f('.go').onclick=()=>this.run(this.q.filter(x=>x.s==='wait'));
   f('.rt').onclick=()=>this.run(this.q.filter(x=>x.s==='fail'&&x.f.size<=MAX));
   f('.clr').onclick=()=>{if(!this.busy){this.q=[];this.draw()}};
-  f('.list').onclick=e=>{const b=e.target.closest('.x');if(b&&!this.busy){this.q.splice(+b.dataset.i,1);this.draw()}};
+  f('.list').onclick=e=>{const o=e.target.closest('.th');if(o){const x=this.q[+o.dataset.o];if(x){x.open=!x.open;this.draw()}return}const b=e.target.closest('.x');if(b&&!this.busy){const[r]=this.q.splice(+b.dataset.i,1);if(r&&r.u)URL.revokeObjectURL(r.u);this.draw()}};
   const nn=f('.nn');const rr=codeEd(f('.nt'),()=>nn.value);nn.addEventListener('input',rr);
   f('.cmsg').value=S.msg||'Upload {file}';f('.junk').onchange=()=>{if(f('.junk').checked&&!this.busy){this.q=this.q.filter(x=>!this.isJunk(x.p));this.draw()}};
   this.tgt();this.draw()}
@@ -93,8 +93,22 @@ class Up{
  junkOn(){const c=this.f('.junk');return !c||c.checked}
  isJunk(p){const s=p.split('/'),b=s[s.length-1];return s.some(x=>['__MACOSX','.git','node_modules'].includes(x))||['.DS_Store','Thumbs.db','desktop.ini'].includes(b)}
  add(l){let sk=0;for(const[f,p]of l){if(this.junkOn()&&this.isJunk(p)){sk++;continue}if(this.q.some(x=>x.p===p))continue;const big=f.size>MAX;this.q.push({f,p,s:big?'fail':'wait',e:big?'Larger than 3 MB':''})}this.draw();if(sk)toast(sk+' junk files ignored')}
+ prep(x){if(x.k)return;const e=(x.p.split('.').pop()||'').toLowerCase(),n=x.p.toLowerCase();
+  if(['png','jpg','jpeg','gif','webp','svg','avif','bmp','ico'].includes(e)&&x.f.slice){x.k='img';x.u=URL.createObjectURL(x.f);return}
+  if(x.f.slice&&x.f.size<=2e6&&(e==='md'||e==='markdown'||langOf(n)!=='t'||['txt','env','csv','log','ini','cfg','gitignore','sql'].includes(e)||!n.includes('.'))){x.k=(e==='md'||e==='markdown')?'md':'code';x.sn='';x.f.slice(0,4000).text().then(t=>{x.sn=t;if(this.el.isConnected&&!this.busy)this.draw()}).catch(()=>{});return}
+  x.k='file'}
+ thumb(x){const e=esc((x.p.split('.').pop()||'file').slice(0,4).toUpperCase());
+  if(x.k==='img')return `<img src="${x.u}" alt="" loading="lazy">`;
+  if(x.k==='md')return `<div class="thm">${x.sn?mdHtml(x.sn.slice(0,300)):''}</div><em>${e}</em>`;
+  if(x.k==='code')return `<pre class="thc">${x.sn?hlCode(x.sn.split('\n').slice(0,6).map(l=>l.slice(0,28)).join('\n'),langOf(x.p)):''}</pre><em>${e}</em>`;
+  return `<span class="thb">${e}</span>`}
+ big(x){if(x.k==='img')return `<img src="${x.u}" alt="">`;
+  if(x.k==='md')return `<div class="mdp" style="display:block">${mdHtml(x.sn)}</div>`;
+  if(x.k==='code')return `<pre class="thl">${hlCode(x.sn.slice(0,3000),langOf(x.p))}</pre>`;
+  return '<p class="m">No preview for this file type.</p>'}
  draw(){const L={wait:'Ready',up:'Uploading',ok:'Done',fail:'Failed',skip:'Skipped'};
-  this.f('.list').innerHTML=this.q.map((x,i)=>`<div class="fi ${x.s}"><div class="fn"><b>${esc(x.p)}</b><small>${fmt(x.f.size)} · ${x.p.includes('.')?esc(x.p.split('.').pop().toUpperCase()):'FILE'}</small>${x.e?`<small class="er">${esc(x.e)}</small>`:''}</div><span class="tag">${L[x.s]}</span><button class="x" data-i="${i}" aria-label="Remove">×</button></div>`).join('')||'<p class="m">No files selected.</p>';
+  this.q.forEach(x=>this.prep(x));
+  this.f('.list').innerHTML=this.q.map((x,i)=>`<div class="fi ${x.s}"><button type="button" class="th ${x.k}" data-o="${i}" aria-label="Preview">${this.thumb(x)}</button><div class="fn"><b>${esc(x.p)}</b><small>${fmt(x.f.size)} · ${x.p.includes('.')?esc(x.p.split('.').pop().toUpperCase()):'FILE'}</small>${x.e?`<small class="er">${esc(x.e)}</small>`:''}</div><span class="tag">${L[x.s]}</span><button class="x" data-i="${i}" aria-label="Remove">×</button>${x.open?`<div class="thx">${this.big(x)}</div>`:''}</div>`).join('')||'<p class="m">No files selected.</p>';
   this.f('.go').classList.toggle('ld',this.busy);this.f('.go').disabled=this.busy||!this.q.some(x=>x.s==='wait');this.f('.rt').hidden=!this.q.some(x=>x.s==='fail'&&x.f.size<=MAX);this.f('.rt').disabled=this.busy}
  prog(n,t){this.f('.bar i').style.width=(t?n/t*100:0)+'%';this.f('.sum').textContent=`${n} / ${t} processed`}
  ask(p){return new Promise(r=>{const b=this.f('.cf');b.hidden=false;this.f('.cm').textContent=p+' already exists in the repository.';const h=e=>{const c=e.target.dataset.c;if(!c)return;b.removeEventListener('click',h);b.hidden=true;if(c!=='cancel'&&this.f('.ca').checked)this.all=c;r(c)};b.addEventListener('click',h)})}
