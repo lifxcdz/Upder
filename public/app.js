@@ -12,7 +12,25 @@ let me={},repos=[],st=SEL.repo?{repo:SEL.repo,branch:SEL.branch||'',dest:SEL.des
 const fmt=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(2)+' MB';
 const toast=(m,e)=>{const t=$('#toast');t.textContent=m;t.className='show'+(e?' er':'');clearTimeout(toast.t);toast.t=setTimeout(()=>t.className='',3500)};
 let pend=0;const lb=()=>{const b=$('#lb');b.style.opacity=pend?1:0;b.style.width=pend?'70%':'100%';if(!pend)setTimeout(()=>{if(!pend)b.style.width='0'},350)};
-const api=async(p,b)=>{pend++;lb();try{const r=await fetch('/api/'+p,b?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)}:{});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Error '+r.status);return j}finally{pend--;lb()}};
+const api=async(p,b)=>{pend++;lb();try{for(let i=0;;i++){const r=await fetch('/api/'+p,b?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)}:{});const j=await r.json().catch(()=>({}));
+ if(r.status===403&&j.verify&&i<1){pend--;lb();const ok=await askVerify();pend++;lb();if(ok)continue;throw new Error('Verification cancelled')}
+ if(!r.ok)throw new Error(j.error||'Error '+r.status);return j}}finally{pend--;lb()}};
+let vP=null;
+function askVerify(){if(vP)return vP;return vP=new Promise(async res=>{const m=$('#vm'),c=$('#vc');let tm=0;
+ const fin=ok=>{clearInterval(tm);m.hidden=true;vP=null;res(ok)};
+ const view=(t,p,x)=>{c.innerHTML=`<b>${t}</b><p class="m">${p}</p>${x}<button class="btn" data-a="x">Cancel</button>`};
+ let s;try{s=await api('verify/status')}catch(e){toast(e.message,1);return fin(false)}
+ if(s.ok||!s.on)return fin(true);
+ const title="Verify it's you";m.hidden=false;
+ if(s.needGoogle){view(title,'For your security, sign in with Google. We will send a 6-digit code to your Google email address.',s.canGoogle?'<a class="btn pri" href="/api/auth/google">Continue with Google</a>':'<p class="m er">Google sign-in is not configured.</p>');}
+ else view(title,`We will send a 6-digit code to your Google email:</p><p><b>${esc(s.email)}</b>`,'<button class="btn pri" data-a="s">Send code</button>');
+ const codeV=email=>{view(title,`Enter the 6-digit code we sent to:</p><p><b>${esc(email)}</b>`,'<input id="vi" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000"><div class="row l"><button class="btn pri" data-a="v">Verify</button><button class="btn" data-a="s" id="vrs" disabled></button></div>');
+  let n=60;const tick=()=>{const b=$('#vrs');if(!b)return clearInterval(tm);if(n>0){b.disabled=true;b.textContent='Resend in '+n+'s';n--}else{b.disabled=false;b.textContent='Resend code';clearInterval(tm)}};clearInterval(tm);tick();tm=setInterval(tick,1000);const i=$('#vi');i.focus();i.onkeydown=e=>{if(e.key==='Enter')c.querySelector('[data-a=v]').click()}};
+ c.onclick=async e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const a=b.dataset.a;
+  if(a==='x')return fin(false);
+  if(a==='s')return withBtn(b,async()=>{try{const j=await api('verify/send',{});codeV(j.email)}catch(er){toast(er.message,1)}});
+  if(a==='v'){const v=$('#vi').value.replace(/\D/g,'');if(v.length!==6)return toast('Enter the 6-digit code',1);
+   return withBtn(b,async()=>{try{await api('verify/check',{code:v});toast('Verified');fin(true)}catch(er){toast(er.message,1);$('#vi').select()}})}}})}
 const withBtn=async(b,f)=>{b.classList.add('ld');try{return await f()}finally{b.classList.remove('ld')}};
 const skel=()=>'<div class="ldw">'+'<div class="cl"><i><span class="cssload-loading cssload-one"></span><span class="cssload-loading cssload-two"></span><span class="cssload-loading-center"></span></i></div>'+'</div>';
 const b64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=()=>no(new Error('Cannot read file'));r.readAsDataURL(f)});
@@ -150,10 +168,17 @@ const nox=e=>{if(!(e.target.closest&&e.target.closest('input,textarea')))e.preve
 ['gesturestart','gesturechange','dblclick'].forEach(k=>document.addEventListener(k,e=>e.preventDefault()));
 addEventListener('wheel',e=>{if(e.ctrlKey)e.preventDefault()},{passive:false});
 addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&'+-=0cxaus'.includes(e.key.toLowerCase())&&!(e.target.closest&&e.target.closest('input,textarea')))e.preventDefault()});
-function dzR(){$('#dzt').innerHTML=st.repo?`this permanently deletes <b>${esc(st.repo)}</b> from github and cannot be undone. type its name (or owner/name) to confirm.`:'pick a repository first.';$('#dn').value='';$('#dd').disabled=true}
+function dzR(){$('#dzt').innerHTML=st.repo?`this permanently deletes <b>${esc(st.repo)}</b> from github and cannot be undone. type its name (or owner/name) to confirm.`:'pick a repository first.';$('#dn').value='';$('#dd').disabled=true;rcOff()}
 const okDel=()=>{const v=$('#dn').value.trim().toLowerCase(),r=(st.repo||'').toLowerCase();return !!st.repo&&(v===r||v===r.split('/')[1])};
 $('#dn').oninput=()=>{$('#dd').disabled=!okDel()};
-$('#dd').onclick=()=>{const n=st.repo;if(!n||!okDel())return;withBtn($('#dd'),async()=>{try{await api('repo/delete',{repo:n,confirm:n});repos=repos.filter(r=>r.n!==n);if(S.repo===n){S.repo='';sv('ghum_s',S)}st={repo:'',branch:'',dest:'',dirs:null,bp:''};rlR();trR();$('#br').innerHTML='';$('#bc').innerHTML='';$('#fb').innerHTML='<p class="m">pick a repository first.</p>';dzR();toast('repository deleted')}catch(e){toast(e.message,1);$('#dzt').insertAdjacentHTML('beforeend','<br><span class="er">'+esc(e.message)+'</span>')}})};
+let rcW=null,rcT='';
+const rcLoad=()=>new Promise(ok=>{if(window.grecaptcha&&grecaptcha.render)return ok();const s=document.createElement('script');s.src='https://www.google.com/recaptcha/api.js?render=explicit';s.onload=()=>grecaptcha.ready(ok);s.onerror=()=>ok();document.head.appendChild(s)});
+const rcOff=()=>{rcT='';$('#rc').hidden=true;if(rcW!==null&&window.grecaptcha)try{grecaptcha.reset(rcW)}catch{}};
+$('#dd').onclick=async()=>{const n=st.repo;if(!n||!okDel())return;
+ if(me.rck&&!rcT){$('#rc').hidden=false;await rcLoad();if(!window.grecaptcha||!grecaptcha.render){$('#rc').hidden=true;return toast('Could not load reCAPTCHA',1)}
+  if(rcW===null)rcW=grecaptcha.render('rc',{sitekey:me.rck,theme:S.theme==='light'?'light':'dark',callback:t=>{rcT=t;$('#dd').click()},'expired-callback':()=>{rcT=''}});
+  return toast('Complete the reCAPTCHA to continue')}
+ withBtn($('#dd'),async()=>{try{await api('repo/delete',{repo:n,confirm:n,captcha:rcT});repos=repos.filter(r=>r.n!==n);if(S.repo===n){S.repo='';sv('ghum_s',S)}st={repo:'',branch:'',dest:'',dirs:null,bp:''};rlR();trR();$('#br').innerHTML='';$('#bc').innerHTML='';$('#fb').innerHTML='<p class="m">pick a repository first.</p>';dzR();toast('repository deleted')}catch(e){toast(e.message,1);$('#dzt').insertAdjacentHTML('beforeend','<br><span class="er">'+esc(e.message)+'</span>')}finally{rcOff()}})};
 let ef=null;
 async function delFile(p){if(!confirm(I18N.t(`delete ${p} from ${st.repo}?\nthis creates a commit and cannot be undone from here.`)))return;try{await api('file/delete',{repo:st.repo,branch:st.branch,path:p,message:'delete '+p.split('/').pop()+' via github upload manager'});toast('file deleted');br2(st.bp||'');tree()}catch(e){toast(e.message,1)}}
 async function editFile(p){try{const j=await api(`file/get?repo=${st.repo}&branch=${encodeURIComponent(st.branch)}&path=${encodeURIComponent(p)}`);ef=p;$('#ed').hidden=false;$('#edt').innerHTML='editing <b>'+esc(p)+'</b>';$('#edx').value=j.text;$('#edm').value='update '+p.split('/').pop()+' via github upload manager';$('#ed').scrollIntoView({behavior:'smooth'})}catch(e){toast(e.message,1)}}
