@@ -211,7 +211,7 @@ function trR(){saveSel();st.open=st.open||new Set();const d=st.dirs||{},tq=$('#t
  $('#tr').innerHTML=st.repo?(tq?'':`<div class="tw"><span class="tc"></span><button class="tn ${st.dest===''?'on':''}" data-p="">/ (root)</button></div>`)+ks.map(k=>{const kids=!tq&&all.some(x=>x.startsWith(k+'/')),op=st.open.has(k);return `<div class="tw" style="padding-left:${tq?0:(k.split('/').length-1)*16}px">${kids?`<button class="tc" data-t="${esc(k)}" aria-label="Expand">${op?'▾':'▸'}</button>`:'<span class="tc"></span>'}<button class="tn ${st.dest===k?'on':''}" data-p="${esc(k)}"><svg class="i"><use href="#fd"/></svg>${esc(tq?k:k.split('/').pop())}<small>${d[k]} files</small></button></div>`}).join('')+(tq&&!ks.length?'<p class="m">No matching folders.</p>':''):'<p class="m">Pick a repository first.</p>';
  $('#tn2').textContent=st.tr?'Large repository: folder list is partial. You can type a path below.':'';
  $('#dest').innerHTML=st.repo?`Upload target: <b>${esc(st.repo)}</b>${cpy(st.repo)} @ ${esc(st.branch)} / ${esc(st.dest||'(root)')}`:''}
-async function pick(n){const r=repos.find(x=>x.n===n);sv('ghum_rec',[n,...REC().filter(x=>x!==n)].slice(0,8));st.repo=n;st.branch=r.b;st.dest='';st.dirs=null;st.files=[];$('#tq').value='';$('#fq').value='';rlR();dzR();$('#ed').hidden=true;try{await branches();await tree();br2('')}catch(e){toast(e.message,1)}}
+async function pick(n,o={}){const r=repos.find(x=>x.n===n);sv('ghum_rec',[n,...REC().filter(x=>x!==n)].slice(0,8));st.repo=n;st.branch=o.b||r.b;st.dest=o.d||'';st.dirs=null;st.files=[];$('#tq').value='';$('#fq').value='';rlR();dzR();$('#ed').hidden=true;try{await branches();await tree();br2(o.bp||'')}catch(e){toast(e.message,1)}}
 async function rp(){rlR();dzR();if(st.repo&&!st.dirs){try{await branches();await tree();br2('')}catch(e){toast(e.message,1)}}else{trR();br2(st.bp||'')}}
 function ov(){const h=H(),ok=h.reduce((a,x)=>a+x.ok,0),fl=h.reduce((a,x)=>a+x.fail,0),sc=h.filter(x=>!x.fail&&x.ok).length,l=h[0];
  const c=(t,v,s='')=>`<div class="card"><small class="m">${t}</small><div class="big">${esc(v)}</div><small class="m">${esc(s)}</small></div>`;
@@ -228,20 +228,27 @@ async function out(){try{await api('auth/logout',{})}catch{}me={connected:false,
 function se(){$('#sTh').value=S.theme;$('#sMs').value=S.msg;$('#sRp').innerHTML='<option value="">none</option>'+repos.map(r=>`<option ${r.n===S.repo?'selected':''}>${esc(r.n)}</option>`).join('');$('#sCn').textContent=me.connected?'Connected as @'+me.login:'Not connected';$('#sOut').hidden=!me.connected;$('#sLg').value=I18N.lang();$('#sPfw').hidden=!me.rate;$('#sPf').value=me.hidden?'0':'1'}
 function up(v){if(!U[v])U[v]=new Up($('#u-'+v),v);else{U[v].tgt()}}
 const V={overview:ov,repos:rp,history:hs,settings:se,connect:cn,files:()=>up('files'),folder:()=>up('folder')};
-function route(){let v=location.pathname.slice(1).replace(/\/$/,'');if(!V[v])v=location.hash.slice(1);if(!V[v])v='overview';if(!me.connected&&v!=='settings')v='connect';if(location.pathname!=='/'+v)history.replaceState(null,'','/'+v);
+var cur=null;const RV=['repos','files','folder'];
+function sync(push){if(!cur)return;let p='/'+cur,q='';if(RV.includes(cur)&&st.repo){p+='/'+st.repo;const x=cur==='repos'?st.bp:st.dest;if(x)p+='/'+x.split('/').map(encodeURIComponent).join('/');const r=repos.find(r=>r.n===st.repo);if(r&&st.branch&&st.branch!==r.b)q='?b='+encodeURIComponent(st.branch)}
+ if(location.pathname+location.search!==p+q)history[push?'pushState':'replaceState'](null,'',p+q)}
+function route(){const parts=location.pathname.split('/').filter(Boolean).map(x=>{try{return decodeURIComponent(x)}catch{return x}});let v=parts[0]||'';if(!V[v])v=location.hash.slice(1);if(!V[v])v='overview';if(!me.connected&&v!=='settings')v='connect';
+ const rp=RV.includes(v)&&parts[0]===v&&parts.length>=3?parts[1]+'/'+parts[2]:'',ex=parts.slice(3).join('/'),qb=new URLSearchParams(location.search).get('b')||'';cur=v;
+ if(rp&&me.connected&&repos.some(r=>r.n===rp)){if(st.repo!==rp)pick(rp,{b:qb,d:v==='repos'?'':ex,bp:v==='repos'?ex:''});else if(ex){if(v==='repos'){if((st.bp||'')!==ex)br2(ex)}else st.dest=ex}}
+ sync();
+ document.title=({overview:'overview',files:'upload files',folder:'upload folder',repos:'repositories'+(st.repo&&v==='repos'?' · '+st.repo:''),history:'upload history',settings:'settings',connect:'connect'}[v]||'')+' · github upload manager';
  $$('.view').forEach(e=>e.hidden=e.id!=='v-'+v);$$('#sb>a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='/'+v));document.body.classList.remove('open');V[v]();scrollTo(0,0)}
 const who=()=>$('#who').textContent=me.connected?'@'+me.login:'not connected';
 async function init2(){try{me=await api('me')}catch(e){if(/^Error 5\d\d$/.test(e.message)){location.replace('/500.html');return}throw e}who();if(me.connected)await loadRepos()}
 $('#mb').onclick=()=>document.body.classList.toggle('open');$('#ov').onclick=()=>document.body.classList.remove('open');
-$('#rq').oninput=rlR;$('#rl').onclick=e=>{const p=e.target.closest('.pn');if(p){const n=p.dataset.pin,l=PIN(),i=l.indexOf(n);i<0?l.unshift(n):l.splice(i,1);sv('ghum_pin',l);return rlR()}const b=e.target.closest('.tn');if(b)pick(b.dataset.n)};
+$('#rq').oninput=rlR;$('#rl').onclick=e=>{const p=e.target.closest('.pn');if(p){const n=p.dataset.pin,l=PIN(),i=l.indexOf(n);i<0?l.unshift(n):l.splice(i,1);sv('ghum_pin',l);return rlR()}const b=e.target.closest('.tn');if(b){pick(b.dataset.n);sync(true)}};
 $('#br').onchange=e=>{st.branch=e.target.value;st.dest='';tree();br2('')};
 $('#tr').onclick=e=>{const t=e.target.closest('[data-t]');if(t){const k=t.dataset.t;st.open.has(k)?st.open.delete(k):st.open.add(k);return trR()}const b=e.target.closest('.tn');if(b){st.dest=b.dataset.p;trR()}};
 $('#ndb').onclick=()=>{const v=$('#nd').value.trim().replace(/^\/+|\/+$/g,'');if(v.split('/').some(x=>x==='..'))return toast('Invalid path',1);st.dest=v;$('#nd').value='';trR()};
 $('#hc').onclick=()=>{if(confirm(I18N.t('Clear all upload history?'))){sv('ghum_h',[]);hs()}};
-$('#sSv').onclick=()=>{S.theme=$('#sTh').value;S.msg=$('#sMs').value.trim()||'Upload {file}';S.repo=$('#sRp').value;sv('ghum_s',S);applyTheme();
+$('#sSv').onclick=()=>{S.theme=$('#sTh').value;S.msg=$('#sMs').value.trim()||'Upload {file}';S.repo=$('#sRp').value;sv('ghum_s',S);applyTheme();dispatchEvent(new CustomEvent('ghum-theme',{detail:S.theme}));
  if(S.repo){const r=repos.find(x=>x.n===S.repo);if(r&&st.repo!==S.repo){st={repo:r.n,branch:r.b,dest:'',dirs:null}}}toast('Settings saved')};
 $('#sOut').onclick=out;
-async function br2(p=''){if(!st.repo)return;st.bp=p;$('#fq').value='';const c=$('#fb');c.innerHTML=skel(5);
+async function br2(p=''){if(!st.repo)return;st.bp=p;sync();$('#fq').value='';const c=$('#fb');c.innerHTML=skel(5);
  try{const j=await api(`contents?repo=${st.repo}&branch=${encodeURIComponent(st.branch)}&path=${encodeURIComponent(p)}`),ps=p?p.split('/'):[];
   $('#bc').innerHTML=`<button class="tag" data-p="">${esc(st.repo.split('/')[1])}</button>`+ps.map((x,i)=>`/ <button class="tag" data-p="${esc(ps.slice(0,i+1).join('/'))}">${esc(x)}</button>`).join('');
   c.innerHTML=j.items.map(x=>x.type==='dir'?`<button class="tn" data-p="${esc(x.path)}"><svg class="i"><use href="#fd"/></svg>${esc(x.name)}</button>`:`<div class="fi"><div class="fn"><b>${esc(x.name)}</b><small>${fmt(x.size)}</small></div><a class="tag" target="_blank" rel="noopener" href="${esc(x.url)}">open</a>${cpy(x.path)}<div class="acts"><button class="tag" data-e="${esc(x.path)}">edit</button><button class="tag dg" data-d="${esc(x.path)}">delete</button></div></div>`).join('')||'<p class="m">Empty folder.</p>'}
@@ -282,6 +289,7 @@ $('#edc').onclick=()=>{$('#ed').hidden=true;ef=null};
 codeEd($('#edx'),()=>ef||'');
 $('#sPf').onchange=async()=>{try{await api('profile/visibility',{show:$('#sPf').value==='1'});me.hidden=$('#sPf').value==='0';toast('saved')}catch(e){toast(e.message,1)}};
 $('#sLg').onchange=e=>I18N.set(e.target.value);
+addEventListener('ghum-theme',e=>{S.theme=e.detail;if($('#sTh'))$('#sTh').value=S.theme;applyTheme()});addEventListener('ghum-lang',()=>{if($('#sLg'))$('#sLg').value=I18N.lang()});
 const go=v=>{history.pushState(null,'','/'+v);route()};
 document.addEventListener('click',e=>{const a=e.target.closest('a[href^="/"]');if(!a)return;const v=a.getAttribute('href').slice(1);if(V[v]){e.preventDefault();go(v)}});
 addEventListener('popstate',route);addEventListener('hashchange',route);
