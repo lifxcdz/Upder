@@ -347,3 +347,10 @@ body:not(.home) main>*{position:relative;z-index:1}
 @media(max-width:900px){body:not(.home) main::before{inset:0}}
 @media(max-width:560px){.nav>.btn{display:none}}
 .doc .up+.up{margin-bottom:20px}
+/* admin-controlled banner + blocking screens */
+.ann{position:relative;z-index:60;display:flex;align-items:center;justify-content:center;gap:12px;padding:10px 44px 10px 16px;text-align:center;font-size:13.5px;font-weight:500;text-transform:none;color:#fff;background:linear-gradient(90deg,#2563eb,#7c3aed)}
+.ann.k-warn{background:linear-gradient(90deg,#d97706,#dc2626)}.ann.k-ok{background:linear-gradient(90deg,#059669,#0891b2)}
+.ann button{position:absolute;right:10px;top:50%;transform:translateY(-50%);width:28px;height:28px;border:0;border-radius:50%;background:rgba(255,255,255,.18);color:#fff;font-size:18px;line-height:1;cursor:pointer}
+.blk{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:20px;background:radial-gradient(600px 360px at 20% 0,rgba(59,130,246,.25),transparent 70%),var(--bg);text-transform:none}
+.blkc{max-width:440px;text-align:center;padding:34px 28px;border:1px solid var(--b);border-radius:20px;background:var(--p);box-shadow:0 30px 70px rgba(2,8,23,.4)}
+.blki{font-size:44px;margin-bottom:8px}.blkc h2{margin:0 0 8px}.blkc p{color:var(--m);margin:0 0 20px;line-height:1.55}

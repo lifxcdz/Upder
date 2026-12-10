@@ -56,17 +56,35 @@ let devC = { t: 0, v: null }, stC = { t: 0, v: null };
 const safe = p => typeof p === 'string' && p && !p.split('/').some(x => !x || x === '..');
 const ep = p => p.split('/').map(encodeURIComponent).join('/');
 const rd = async (...c) => { if (!RU) return null; try { const r = await fetch(RU, { method: 'POST', headers: { Authorization: 'Bearer ' + RT }, body: JSON.stringify(c) }); return (await r.json()).result; } catch { return null; } };
-const reg = async (id, o) => { if (!RU) return; if ((await rd('SISMEMBER', 'ghum:hidden', id)) === 1) return; await rd('HSET', 'ghum:profiles', id, JSON.stringify({ ...o, t: Date.now() })); };
-const bump = async (...k) => { for (const x of k) await rd('INCR', 'ghum:c:' + x); };
+const reg = async (id, o) => {
+  if (!RU) return;
+  let f = Date.now(); try { f = JSON.parse(await rd('HGET', 'ghum:users', id)).f || f; } catch {}
+  await rd('HSET', 'ghum:users', id, JSON.stringify({ ...o, f, t: Date.now() }));
+  if ((await rd('SISMEMBER', 'ghum:hidden', id)) === 1) return;
+  await rd('HSET', 'ghum:profiles', id, JSON.stringify({ ...o, t: Date.now() }));
+};
+const dayKey = () => 'ghum:d:' + new Date().toISOString().slice(0, 10);
+const bump = async (...k) => { for (const x of k) await rd('INCR', 'ghum:c:' + x); if (RU) { const d = dayKey(); for (const x of k) await rd('HINCRBY', d, x, 1); await rd('EXPIRE', d, 34560000); } };
+const bumpN = async (x, n) => { await rd('INCRBY', 'ghum:c:' + x, n); if (RU) { const d = dayKey(); await rd('HINCRBY', d, x, n); await rd('EXPIRE', d, 34560000); } };
+const logAct = async (who, a, d) => { if (!RU) return; await rd('LPUSH', 'ghum:log', JSON.stringify({ t: Date.now(), u: who, a, d: d || '' })); await rd('LTRIM', 'ghum:log', 0, 999); };
+let cfgC = { t: 0, cfg: {}, ban: new Set() };
+const getCfg = async () => {
+  if (!RU) return cfgC; if (Date.now() - cfgC.t < 15000) return cfgC;
+  const [c, b] = await Promise.all([rd('GET', 'ghum:cfg'), rd('SMEMBERS', 'ghum:banned')]); let cfg = {}; try { cfg = JSON.parse(c) || {}; } catch {}
+  cfgC = { t: Date.now(), cfg, ban: new Set(Array.isArray(b) ? b : []) }; return cfgC;
+};
 
 module.exports = async (req, res) => {
   const route = [].concat(req.query.route || new URL(req.url, 'http://x').pathname.replace(/^\/api\//, '')).join('/').replace(/\/+$/, ''), q = req.query, body = req.body || {}, ck = cookies(req);
   const base = APP_URL || ((req.headers['x-forwarded-proto'] || 'https') + '://' + req.headers.host);
   const send = (c, o) => { res.statusCode = c; res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store'); res.end(JSON.stringify(o)); };
   const go = u => { res.statusCode = 302; res.setHeader('Location', u); res.end(); };
+  const C = await getCfg(), cfg = C.cfg, LIM = cfg.limits || {};
+  if (route === 'config') { const a = cfg.ann; return send(200, { maint: !!cfg.maint, msg: String(cfg.maintMsg || '').slice(0, 300), ann: a && a.on && a.text ? { text: String(a.text).slice(0, 300), kind: ['info', 'warn', 'ok'].includes(a.kind) ? a.kind : 'info', id: String(a.id || '').slice(0, 20) } : null }); }
+  if (cfg.maint && !['stats', 'profiles', 'rating', 'dev', 'auth/logout'].includes(route)) return send(503, { error: cfg.maintMsg || 'The site is under maintenance. Please come back soon.', maint: true });
   const start = async (t, cb) => {
     const r = await gh(t, '/user'); if (!r.ok) return cb(false);
-    const u = await r.json(); setCookie(res, 'sid', enc({ t, login: u.login, avatar: u.avatar_url }), 2592000); await reg('gh:' + u.login, { n: u.login, a: u.avatar_url, p: 'github', u: u.html_url }); await bump('logins', 'usage'); cb(true);
+    const u = await r.json(); if (C.ban.has('gh:' + u.login)) return cb(false); setCookie(res, 'sid', enc({ t, login: u.login, avatar: u.avatar_url }), 2592000); await reg('gh:' + u.login, { n: u.login, a: u.avatar_url, p: 'github', u: u.html_url }); await bump('logins', 'usage'); await logAct(u.login, 'login', 'github'); cb(true);
   };
   try {
     if (route === 'auth/login') {
@@ -96,7 +114,7 @@ module.exports = async (req, res) => {
       const u = await (await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { Authorization: 'Bearer ' + tj.access_token } })).json();
       if (!u.sub) return go('/connect?err=1');
       const g = { id: u.sub, name: u.name || 'google user', pic: u.picture || '', email: u.email && u.email_verified ? u.email : '' };
-      setCookie(res, 'gid', enc(g), 2592000); await reg('g:' + g.id, { n: g.name, a: g.pic, p: 'google' }); await bump('logins', 'usage');
+      if (C.ban.has('g:' + g.id)) return go('/?banned=1'); setCookie(res, 'gid', enc(g), 2592000); await reg('g:' + g.id, { n: g.name, a: g.pic, p: 'google' }); await bump('logins', 'usage'); await logAct(g.name, 'login', 'google');
       return go(ck.sid ? '/overview' : '/');
     }
     if (route === 'auth/logout') { setCookie(res, 'vf', '', 0); setCookie(res, 'otp', '', 0); if (body.all || !body.google) setCookie(res, 'sid', '', 0); if (body.all || body.google) setCookie(res, 'gid', '', 0); return send(200, { ok: true }); }
@@ -124,6 +142,7 @@ module.exports = async (req, res) => {
       const n = v.map(Number); return send(200, { on: true, avg: n.length ? n.reduce((a, b) => a + b, 0) / n.length : 0, count: n.length });
     }
     const s = ck.sid && dec(ck.sid);
+    { const gB = ck.gid && dec(ck.gid); if ((s && C.ban.has('gh:' + s.login)) || (gB && C.ban.has('g:' + gB.id))) return send(403, { error: 'Your account has been suspended. Contact the site admin.', banned: true }); }
     if (route === 'me') {
       let used = false, mine = 0, hidden = false; const gs = ck.gid && dec(ck.gid), pid = s ? 'gh:' + s.login : gs ? 'g:' + gs.id : null; if (pid && RU) hidden = (await rd('SISMEMBER', 'ghum:hidden', pid)) === 1;
       if (s && RU) { used = (await rd('SISMEMBER', 'ghum:used', s.login)) === 1; mine = +(await rd('HGET', 'ghum:ratings', s.login)) || 0; }
@@ -143,7 +162,7 @@ module.exports = async (req, res) => {
       if (!VON) return send(400, { error: 'Verification is not configured' });
       if (!gs2 || !gs2.email) return send(403, { error: 'Sign in with Google first', needGoogle: true });
       const o = ck.otp && dec(ck.otp); if (o && Date.now() - o.iat < 60000) return send(429, { error: 'Wait a minute before requesting another code' });
-      if (RU) { const n = await rd('INCR', 'ghum:vs:' + gs2.id); if (n === 1) await rd('EXPIRE', 'ghum:vs:' + gs2.id, 3600); if (n > 5) return send(429, { error: 'Too many codes requested. Try again later.' }); await rd('DEL', 'ghum:vt:' + gs2.id); }
+      if (RU) { const n = await rd('INCR', 'ghum:vs:' + gs2.id); if (n === 1) await rd('EXPIRE', 'ghum:vs:' + gs2.id, 3600); if (n > (+LIM.codesPerHour || 5)) return send(429, { error: 'Too many codes requested. Try again later.' }); await rd('DEL', 'ghum:vt:' + gs2.id); }
       const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0'), exp = Date.now() + 600000;
       try { await mail(gs2.email, code, gs2, base); } catch (e) {
         console.error('verify/send mail error:', e && e.code, e && e.responseCode, e && e.message);
@@ -164,6 +183,7 @@ module.exports = async (req, res) => {
       return send(200, { ok: true });
     }
     if (['upload', 'batch/blob', 'batch/commit', 'file/delete', 'repo/delete', 'repo/create'].includes(route) && !vOk) return send(403, { error: 'Verification required', verify: true });
+    const hit = async n => { const per = +LIM.filesPerHour || 0; if (!per || !RU || !s) return null; const k = 'ghum:rl:f:' + s.login, v = await rd('INCRBY', k, n); if (v === n) await rd('EXPIRE', k, 3600); return v > per ? per : null; };
     if (route === 'rate') {
       const n = Math.round(+body.stars); if (!(n >= 1 && n <= 5)) return send(400, { error: 'invalid rating' });
       if (!RU) return send(400, { error: 'rating not configured' });
@@ -211,6 +231,7 @@ module.exports = async (req, res) => {
     if (route === 'batch/commit') {
       const { repo, branch, message, files } = body;
       if (!okRepo(repo) || !branch || !Array.isArray(files) || !files.length || files.length > 1000 || files.some(f => !safe(f.path) || !/^[0-9a-f]{40}$/.test(f.sha || ''))) return send(400, { error: 'Invalid request' });
+      { const per = await hit(files.length); if (per) return send(429, { error: `Hourly limit reached (${per} files per hour). Try again later.` }); }
       const rf = await gh(t, `/repos/${repo}/git/ref/heads/${ep(branch)}`), jf = await rf.json();
       if (!rf.ok) return send(rf.status, { error: jf.message });
       const cm = await gh(t, `/repos/${repo}/git/commits/${jf.object.sha}`), jc = await cm.json();
@@ -221,7 +242,7 @@ module.exports = async (req, res) => {
       if (!nc.ok) return send(nc.status, { error: jn.message });
       const up = await gh(t, `/repos/${repo}/git/refs/heads/${ep(branch)}`, { method: 'PATCH', body: JSON.stringify({ sha: jn.sha }) }), ju = await up.json();
       if (!up.ok) return send(up.status, { error: ju.message });
-      await rd('SADD', 'ghum:used', s.login); await bump('uploads', 'usage');
+      await rd('SADD', 'ghum:used', s.login); await bump('uploads', 'usage'); await bumpN('files', files.length); await logAct(s.login, 'upload', files.length + ' files');
       return send(200, { ok: true, url: jn.html_url, sha: jn.sha, count: files.length });
     }
     if (route === 'deploy') {
@@ -241,8 +262,9 @@ module.exports = async (req, res) => {
       const g = await gh(t, `${u}?ref=${encodeURIComponent(branch)}`); let sha;
       if (g.ok) { const j = await g.json(); if (Array.isArray(j)) return send(400, { error: 'Path is a folder' }); if (!replace) return send(200, { exists: true }); sha = j.sha; }
       else if (g.status !== 404) return send(g.status, { error: (await g.json()).message });
+      { const per = await hit(1); if (per) return send(429, { error: `Hourly limit reached (${per} files per hour). Try again later.` }); }
       const p = await gh(t, u, { method: 'PUT', body: JSON.stringify({ message: message || 'Upload ' + path, content, branch, sha }) }), j = await p.json();
-      if (p.ok) { await rd('SADD', 'ghum:used', s.login); await bump('uploads', 'usage'); }
+      if (p.ok) { await rd('SADD', 'ghum:used', s.login); await bump('uploads', 'usage'); await bumpN('files', 1); await logAct(s.login, 'upload', '1 file'); }
       return p.ok ? send(200, { ok: true, url: j.commit.html_url, sha: j.commit.sha }) : send(p.status, { error: j.message });
     }
     if (route === 'file/get') {
@@ -259,20 +281,20 @@ module.exports = async (req, res) => {
       const u = `/repos/${repo}/contents/${ep(path)}`, g = await gh(t, `${u}?ref=${encodeURIComponent(branch)}`), gj = await g.json();
       if (!g.ok) return send(g.status, { error: gj.message }); if (Array.isArray(gj)) return send(400, { error: 'Folders cannot be deleted here' });
       const d = await gh(t, u, { method: 'DELETE', body: JSON.stringify({ message: message || 'Delete ' + path, sha: gj.sha, branch }) }), dj = await d.json();
-      if (d.ok) await bump('usage');
+      if (d.ok) await bump('usage'); await logAct(s.login, 'file-delete');
       return d.ok ? send(200, { ok: true, url: dj.commit.html_url }) : send(d.status, { error: dj.message });
     }
     if (route === 'repo/delete') {
       const rp = String(body.repo || ''); if (!okRepo(rp) || body.confirm !== rp) return send(400, { error: 'Confirmation does not match' });
       if (RSS) { const cj = await (await fetch('https://www.google.com/recaptcha/api/siteverify', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ secret: RSS, response: String(body.captcha || '') }) })).json().catch(() => ({})); if (!cj.success) return send(400, { error: 'reCAPTCHA failed. Try again.', captcha: true }); }
       const r = await gh(t, '/repos/' + rp, { method: 'DELETE' });
-      if (r.status === 204) { await bump('usage'); return send(200, { ok: true }); }
+      if (r.status === 204) { await bump('usage'); await logAct(s.login, 'repo-delete'); return send(200, { ok: true }); }
       const j = await r.json().catch(() => ({})); return send(r.status, { error: (j.message || 'Delete failed') + (r.status === 403 || r.status === 404 ? ' (token scopes: ' + (r.headers.get('x-oauth-scopes') || 'none') + '; needs delete_repo)' : '') });
     }
     if (route === 'repo/create') {
       const n = String(body.name || '').trim(); if (!/^[\w.-]{1,100}$/.test(n)) return send(400, { error: 'Invalid repository name' });
       const r = await gh(t, '/user/repos', { method: 'POST', body: JSON.stringify({ name: n, description: String(body.desc || '').slice(0, 300), private: !!body.priv, auto_init: !!body.readme }) }), j = await r.json();
-      if (r.ok) await bump('usage');
+      if (r.ok) await bump('usage'); await logAct(s.login, 'repo-create');
       return r.ok ? send(200, { n: j.full_name, b: j.default_branch, p: j.private }) : send(r.status, { error: (j.errors && j.errors[0] && j.errors[0].message) || j.message });
     }
     if (route === 'contents') {
