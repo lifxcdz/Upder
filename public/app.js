@@ -118,9 +118,13 @@ class Up{
   let legacy=!(this.f('.one').checked&&T>1);
   if(!legacy){
    try{const ck=await api('batch/check',{repo:st.repo,branch:st.branch,paths:items.map(dp)});
-    if(ck.empty||ck.truncated)legacy=true;
-    else{const ex=new Set(ck.exists),go=[];
-     for(const it of items){const path=dp(it);
+    if(ck.truncated)legacy=true;
+    else{const ex=new Set(ck.exists),go=[];let src=items;
+     if(ck.empty){const it=items[0],path=dp(it);it.s='up';it.e='';this.draw();
+      try{const r=await api('upload',{repo:st.repo,branch:st.branch,path,content:await b64(it.f),message:this.msgFor([it.p])});it.s='ok';last=r.sha||last;log.push({n:path,s:'ok',u:r.url})}
+      catch(e){it.s='fail';it.e=e.message;log.push({n:path,s:'fail',e:e.message});legacy=true}
+      this.prog(++n,T);this.draw();src=items.slice(1);if(legacy)src=[]}
+     for(const it of src){const path=dp(it);
       if(ex.has(path)){const c=this.all||await this.ask(path);
        if(c==='cancel'){this.cancel=true;break}
        if(c==='skip'){it.s='skip';log.push({n:path,s:'skip'});this.prog(++n,T);continue}}

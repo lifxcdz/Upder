@@ -263,7 +263,13 @@ module.exports = async (req, res) => {
       if (g.ok) { const j = await g.json(); if (Array.isArray(j)) return send(400, { error: 'Path is a folder' }); if (!replace) return send(200, { exists: true }); sha = j.sha; }
       else if (g.status !== 404) return send(g.status, { error: (await g.json()).message });
       { const per = await hit(1); if (per) return send(429, { error: `Hourly limit reached (${per} files per hour). Try again later.` }); }
-      const p = await gh(t, u, { method: 'PUT', body: JSON.stringify({ message: message || 'Upload ' + path, content, branch, sha }) }), j = await p.json();
+      let p = await gh(t, u, { method: 'PUT', body: JSON.stringify({ message: message || 'Upload ' + path, content, branch, sha }) }), j = await p.json();
+      if (p.status === 404 || p.status === 409) {
+        // Empty repository: the branch does not exist yet, so GitHub only accepts the first file when `branch` is omitted.
+        const bl = await gh(t, `/repos/${repo}/branches?per_page=1`), bj = bl.ok ? await bl.json() : null;
+        if (Array.isArray(bj) && !bj.length) { p = await gh(t, u, { method: 'PUT', body: JSON.stringify({ message: message || 'Upload ' + path, content }) }); j = await p.json(); }
+        else if (p.status === 404) j = { message: 'Not found: check that the repository and branch exist and that you have write access' };
+      }
       if (p.ok) { await rd('SADD', 'ghum:used', s.login); await bump('uploads', 'usage'); await bumpN('files', 1); await logAct(s.login, 'upload', '1 file'); }
       return p.ok ? send(200, { ok: true, url: j.commit.html_url, sha: j.commit.sha }) : send(p.status, { error: j.message });
     }
